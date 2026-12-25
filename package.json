@@ -1,0 +1,10 @@
+{
+  "name": "hare-and-hounds",
+  "version": "1.0.0",
+  "description": "Hare and Hounds: UK pool for friends",
+  "private": true,
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=20" },
+  "dependencies": { "pg": "^8.13.0", "ws": "^8.18.0" }
+}

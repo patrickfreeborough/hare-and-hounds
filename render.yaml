@@ -1,0 +1,15 @@
+# Render reads this file to set the game up. Both values below are asked for once, when you first deploy.
+services:
+  - type: web
+    name: hare-and-hounds
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: CLUB_CODE      # friends need this to play online
+        sync: false
+      - key: OWNER_PIN      # lets you start a new league season
+        sync: false
