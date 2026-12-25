@@ -146,7 +146,7 @@ bind3($('c3')); $('bView').onclick = $('bView2').onclick = () => { setView(opt.v
 /* ---------- game flow ---------- */
 const WHY = { inoff: 'in-off', miss: 'missed everything', wrong: 'hit the wrong ball first', theirs: "only potted the other colour", cushion: 'no pot and no cushion', break: 'weak break' };
 const COL = ['', 'reds', 'yellows'];
-function begin(m, s, nm) { mode = m; if (m !== 'net') pres({ solo: 1 }); else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
+function begin(m, s, nm) { mode = m; if (m !== 'net') { if (net.open || net.want) quitTable(); pres({ solo: 1 }); } else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
 function ready() { runId++; cue = S.b[0].slice(); power = 0; spin = [0, 0]; showSpin(); const t = target(); ang = Math.atan2(t[1]-cue[1], t[0]-cue[0]); if (wide === false && !S.broke) ang = -Math.PI/2; phase = S.won >= 0 ? 'over' : 'aim'; hud(); save(); setPow(0);
   if (S.won >= 0) return finish(); $('over').hidden = true;
   if (mode === 'ai' && S.turn === 1) computer(); }
@@ -180,7 +180,7 @@ function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggl
     if (mode === 'net' && !net.oppPeer) t = names[1-net.seat]+(peers().some(p => p.presence.id === net.opp) ? ' has left the table.' : ' has dropped out. Waiting for them to come back…'); }
   s.textContent = t; s.classList.toggle('foul', foul && phase !== 'run' && S.won < 0); }
 function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
-function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); }
+function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); }
 
 /* ---------- controls ---------- */
 let drag = null;
@@ -224,7 +224,7 @@ async function connect() { if (net.room) return true; if (!window.claude || !cla
   if (net.room) return true; net.room = r; r.onPeers(onPeers, () => { net.room = null; net.oppPeer = null; say('Online connection closed. Reload the page to try again.'); if (mode === 'net') hud(); }); pres({ id: pid, nm: opt.nick || 'Friend', u: uid }); flush(); return true; }
 const newest = l => l.sort((a, b) => (b.updatedAt||0)-(a.updatedAt||0))[0] || null;
 const nameless = p => !p.presence.nm || p.presence.nm === 'Friend';
-function onPeers() { collect(); if (mode !== 'net') seat(); lobby(); count(); if (mode === 'net') pull(); }
+function onPeers() { collect(); if (mode !== 'net') seat(); lobby(); if (mode === 'net') pull(); }
 // Invites. The one who asks sets inv (whose name was tapped) and t (a match id). The other answers with want, or no. Then both go to the table.
 const find = id => newest(peers().filter(p => p.presence.id === id));
 const lastOk = p => p.presence.last && okState(p.presence.last.to);
@@ -255,22 +255,27 @@ const moveNo = p => { const l = p.presence.last; return l && okState(l.to) ? l.t
 function pull() { const p = peers().filter(p => p.presence.id === net.opp && p.presence.t === net.t).sort((a, b) => moveNo(b)-moveNo(a) || (b.updatedAt||0)-(a.updatedAt||0))[0] || null, had = !!net.oppPeer; net.oppPeer = p; if (had !== !!p && phase !== 'run') hud(); if (p) hear(p.presence.chat); if (!p || phase === 'run') return;
   const m = p.presence.last; if (m && okState(m.to) && m.to.n > S.n) { publish(m); if (m.from && m.from.n === S.n && okState(m.from) && okShot(m.shot)) { S = m.from; const l = m.to; play(m.shot, l); } else { S = m.to; ready(); } return; }
   const a = p.presence.aim; if (a && a.n === S.n && phase === 'aim' && !mine() && [a.a, a.x, a.y, a.p].every(Number.isFinite)) { ang = a.a; cue = [a.x, a.y]; power = Math.max(0, Math.min(1, a.p)); } }
-let rowKey = '';
+let rowKey = '', showAll = false; const rowEls = new Map();
 const everyone = () => { const seen = {}; for (const p of peers()) { const o = seen[p.presence.id]; if (!o || (p.updatedAt||0) > (o.updatedAt||0)) seen[p.presence.id] = p; } return Object.values(seen); };
-function count() { const n = everyone().length; $('bNet').textContent = 'Play a friend online'+(n ? ' ('+n+' here)' : ''); }
-function lobby() { if (!$('dNet').open) return; const all = everyone(), named = all.filter(p => !nameless(p)).sort((a, b) => (a.presence.on||0)-(b.presence.on||0) || nameOf(a).localeCompare(nameOf(b))), shy = all.length-named.length;
-  const rows = named.map(p => { const v = p.presence, asked = net.open && net.inv === v.id; return { p, id: v.id, n: nameOf(p), s: v.on ? 'Playing a match' : asked ? 'Invited, waiting for an answer' : v.solo ? 'Playing on their own, tap to invite' : 'Tap to invite', b: v.on ? '' : asked ? 'Cancel' : 'Invite', asked, off: !!v.on }; });
-  const key = JSON.stringify([rows.map(r => [r.id, r.n, r.s]), shy, !!net.room, !!opt.nick]); if (key === rowKey && $('tables').dataset.k === '1') return; rowKey = key; $('tables').dataset.k = '1';   // leave the buttons alone unless something changed
-  const box = $('tables'); box.textContent = ''; for (const r of rows) { const e = document.createElement('button'), t = document.createElement('span'), b = document.createElement('b'), s = document.createElement('small'); e.className = 'pl2'+(r.asked ? ' asked' : ''); e.disabled = r.off; b.textContent = r.n; s.textContent = r.s; t.append(b, s); e.append(t); if (r.b) { const i = document.createElement('i'); i.textContent = r.b; e.append(i); }
-    e.onclick = () => { if (net.open && net.inv === r.id) { quitTable(); notice('Invite cancelled.'); lobby(); } else invite(find(r.id) || r.p); }; box.append(e); }
-  if (net.room && !net.open && !net.want && Date.now() > stick) say(!opt.nick ? 'Type your name above so your friends can see you.' : named.length ? 'Tap a name to invite them to a frame.' : shy ? (shy > 1 ? shy+' people are' : 'Someone is')+' here but still typing their name.' : 'You are online. Nobody else is here yet, so send a friend the link.'); }
-function nick() { const v = clean($('dNet').open ? $('nick').value : opt.nick).slice(0, 16); if (!v) { say('Type your name first, so they know who is asking.'); $('nick').focus(); return false; } opt.nick = v; saveOpt(); pres({ id: pid, nm: v }); return true; }
+const ago = t => { const m = Math.round((Date.now()-t)/60000); return m < 2 ? 'Just left' : m < 60 ? 'Here '+m+' min ago' : m < 1440 ? 'Here '+Math.round(m/60)+(m < 90 ? ' hour ago' : ' hours ago') : 'Here '+Math.round(m/1440)+(m < 2160 ? ' day ago' : ' days ago'); };
+const book = () => window.HARE_FOLK ? window.HARE_FOLK() : [];   // everyone the server remembers: [id, name, last seen]
+// The main page's player list. Rows are kept and updated in place, so a button never vanishes under someone's finger.
+function lobby() { if ($('menu').hidden) return; const all = everyone(), named = all.filter(p => !nameless(p)), shy = all.length-named.length, low = s => s.toLowerCase(), me = low(opt.nick || ''), up = !!net.room && (!net.room.connected || net.room.connected());
+  const rows = up ? named.map(p => { const v = p.presence, asked = net.open && net.inv === v.id, o = v.on && all.find(x => x.presence.id === v.vs && !nameless(x)); return { k: 'on'+v.id, id: v.id, n: nameOf(p), c: v.on ? 'busy' : asked ? 'asked' : '', s: v.on ? 'In a match'+(o ? ' with '+nameOf(o) : '') : asked ? 'Invited, waiting for an answer' : v.solo ? 'Free, practising' : 'Free for a game', go: v.on ? '' : asked ? 'Cancel' : 'Play', r: v.on ? 2 : v.solo ? 1 : 0 }; }) : [];
+  rows.sort((a, b) => a.r-b.r || a.n.localeCompare(b.n)); const here = new Set(rows.map(r => low(r.n))), byId = new Set(all.map(uidOf)), away = [];
+  for (const [id, n, seen] of book().sort((a, b) => b[2]-a[2])) { if (id === uid || (up && byId.has(id)) || low(n) === me || here.has(low(n)) || away.some(r => low(r.n) === low(n))) continue; away.push({ k: 'off'+id, n, c: 'off', s: up ? 'Offline. '+ago(seen) : 'Offline', go: '' }); }
+  const room = Math.max(3, 6-rows.length), shown = rows.concat(showAll ? away : away.slice(0, room)), hid = away.length-Math.min(away.length, room), free = rows.filter(r => r.r < 2).length, busy = rows.length-free;
+  $('tally').textContent = up && rows.length ? [free ? free+' free' : '', busy ? busy+' in a match' : ''].filter(Boolean).join(', ') : ''; $('more').hidden = !hid; $('more').textContent = showAll ? 'Show fewer' : 'Show '+hid+' more offline'; $('nick').parentNode.classList.toggle('need', !opt.nick);
+  const box = $('tables'), keep = new Set(shown.map(r => r.k)); for (const [k, e] of rowEls) if (!keep.has(k)) { e.remove(); rowEls.delete(k); }
+  shown.forEach((r, i) => { let e = rowEls.get(r.k); if (!e) { e = document.createElement('button'); e.append(...['dot', 'tx', 'go'].map(c => { const s = document.createElement('span'); s.className = c; return s; })); e.children[1].append(document.createElement('b'), document.createElement('small')); rowEls.set(r.k, e); e.onclick = () => { if (!r.id) return; if (net.open && net.inv === r.id) { quitTable(); notice('Invite cancelled.'); return lobby(); } const p = find(r.id); if (p && !p.presence.on) invite(p); }; }
+    const set = (x, t) => { if (x.textContent !== t) x.textContent = t; }; set(e.children[1].children[0], r.n); set(e.children[1].children[1], r.s); set(e.children[2], r.go); const c = 'pl2 '+r.c; if (e.className !== c) e.className = c; e.disabled = !r.go; if (box.children[i] !== e) box.insertBefore(e, box.children[i] || null); });
+  if (Date.now() > stick && !net.open && !net.want) { const t = !up ? 'Connecting…' : !opt.nick ? 'Type your name so your friends can see you.' : free ? 'Tap a green player to invite them.' : shy ? (shy > 1 ? shy+' people are' : 'Someone is')+' here but still typing their name.' : busy ? 'Everyone online is in a match just now.' : 'You are online. Nobody else is here just now.'; if ($('netMsg').textContent !== t) say(t); } }
+$('more').onclick = () => { showAll = !showAll; lobby(); }; setInterval(lobby, 20000);
+function nick() { const v = clean($('nick').value).slice(0, 16); if (!v) { say('Type your name first, so they know who is asking.'); $('nick').focus(); return false; } opt.nick = v; saveOpt(); pres({ id: pid, nm: v }); return true; }
 let nickT = 0; $('nick').addEventListener('input', () => { clearTimeout(nickT); nickT = setTimeout(() => { opt.nick = clean($('nick').value).slice(0, 16); saveOpt(); pres({ id: pid, nm: opt.nick || 'Friend' }); lobby(); }, 500); });
 $('nick').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('nick').blur(); } });
 function quitTable() { talk = NOCHAT(); chatShut(); Object.assign(net, { t: '', opp: '', oppPeer: null, oppU: '', inv: '', open: false, want: '', last: null }); pres({ inv: null, on: null, t: null, want: null, vs: null, last: null, aim: null, chat: null }); }
-$('bNet').onclick = async () => { audio(); $('nick').value = opt.nick; $('dNet').showModal(); $('tables').dataset.k = ''; ruleUI(); lobby(); if (await connect()) lobby(); if (!opt.nick) $('nick').focus(); else $('nick').blur(); };
-$('dNet').addEventListener('close', () => { if (mode !== 'net' && (net.open || net.want)) quitTable(); });
-async function resumeNet(v) { $('nick').value = opt.nick; $('dNet').showModal(); lobby(); if (!await connect()) return; Object.assign(net, { oppU: v.oppU || v.opp, t: v.t, seat: v.seat, opp: v.opp, last: v.last, open: false, want: '' }); talk = Object.assign(NOCHAT(), v.talk); pres({ on: 1, id: pid, nm: opt.nick, t: v.t, vs: v.opp, last: v.last, chat: talk.out }); const n = []; n[v.seat] = opt.nick || 'You'; n[1-v.seat] = v.name; begin('net', v.last.to, n); pull(); }
+async function resumeNet(v) { if (!await connect()) return; if (mode) return; Object.assign(net, { oppU: v.oppU || v.opp, t: v.t, seat: v.seat, opp: v.opp, last: v.last, open: false, want: '' }); talk = Object.assign(NOCHAT(), v.talk); pres({ on: 1, id: pid, nm: opt.nick, t: v.t, vs: v.opp, last: v.last, chat: talk.out }); const n = []; n[v.seat] = opt.nick || 'You'; n[1-v.seat] = v.name; begin('net', v.last.to, n); pull(); }
 
 /* ---------- chat: your last few messages sit in presence beside your move, so they arrive even after a brief drop ---------- */
 const clean = t => String(t).replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, 140);
@@ -320,13 +325,13 @@ function overLine() { const e = $('ovL'); e.hidden = $('bLeague2').hidden = mode
 let sure = 0; const seasonText = () => $('bSeason').textContent = sure ? 'Tap again to reset the table' : 'Start a new season';
 $('bSeason').onclick = async () => { if (!sure) { sure = setTimeout(() => { sure = 0; seasonText(); }, 5000); return seasonText(); } clearTimeout(sure); sure = 0; seasonText(); try { await db.doc('season/now').set({ since: Date.now() }); } catch { $('lgMsg').textContent = 'That did not save. Try again.'; } };
 document.querySelectorAll('#lgF button').forEach(b => b.onclick = () => { lgF = b.dataset.f; drawLeague(); });
-$('lgNick').onchange = () => { opt.nick = clean($('lgNick').value).slice(0, 16); saveOpt(); pend.forEach(r => [1, 3].forEach(i => { if (r[i] === uid) r[i+1] = opt.nick; })); store.set('pend', pend); pres({ nm: opt.nick || 'Friend' }); flush(); drawLeague(); };
+$('lgNick').onchange = () => { opt.nick = clean($('lgNick').value).slice(0, 16); $('nick').value = opt.nick; saveOpt(); pend.forEach(r => [1, 3].forEach(i => { if (r[i] === uid) r[i+1] = opt.nick; })); store.set('pend', pend); pres({ nm: opt.nick || 'Friend' }); flush(); drawLeague(); };
 $('bLeague').onclick = $('bLeague2').onclick = () => { $('lgNick').value = opt.nick; $('dLeague').showModal(); drawLeague(); };
 
 /* ---------- menu ---------- */
 const RULES = { bb: 'Blackball', int: 'International' };
-const ruleUI = () => document.querySelectorAll('#rules button,#rules2 button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === opt.rule));
-document.querySelectorAll('#rules button,#rules2 button').forEach(b => b.onclick = () => { opt.rule = b.dataset.r; saveOpt(); ruleUI(); });
+const ruleUI = () => document.querySelectorAll('#rules button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === opt.rule));
+document.querySelectorAll('#rules button').forEach(b => b.onclick = () => { opt.rule = b.dataset.r; saveOpt(); ruleUI(); });
 const rTab = r => { document.querySelectorAll('#rTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === r)); $('rbb').hidden = r !== 'bb'; $('rint').hidden = r !== 'int'; };
 document.querySelectorAll('#rTabs button').forEach(b => b.onclick = () => rTab(b.dataset.r));
 function resumable() { const n = store.get('net', null), s = store.get('save', null); if (n && n.last && okState(n.last.to) && Date.now()-n.at < 6*36e5) return { n }; if (s && okState(s.S) && (s.S.n > 1)) return { s }; return null; }
@@ -344,5 +349,5 @@ $('bLeave').onclick = $('bQuit').onclick = () => { $('dMenu').close(); leave(); 
 $('bNext').onclick = nextFrame;
 $('bSnd').onclick = () => { opt.sound = !opt.sound; saveOpt(); sndIcon(); audio(); }; const sndIcon = () => { $('bSnd').setAttribute('aria-pressed', opt.sound); $('snd').setAttribute('d', opt.sound ? 'M16 9q3 3 0 6M18.5 6.5q5.5 5.5 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'); };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
-guideText(); sndIcon(); menu(); viewUI(); openLeague(); connect();   // being online early lets waiting results be saved
+guideText(); sndIcon(); $('nick').value = opt.nick; menu(); viewUI(); lobby(); openLeague(); connect().then(lobby);   // being online early lets waiting results be saved
 }

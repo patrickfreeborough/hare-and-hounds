@@ -38,6 +38,13 @@ const keep = (id, v) => pool && pool.query('insert into league (id, v) values ($
 const keepSince = () => pool && pool.query("insert into settings (k, v) values ('since', $1) on conflict (k) do update set v = excluded.v", [JSON.stringify(since)]).catch(e => console.error('save failed:', e.message));
 function addRow(id, v) { if (league.has(id) || league.size >= 20000 || !okRow(id, v)) return false; v = tidy(v); league.set(id, v); keep(id, v); return v; }
 
+/* ---------- everyone who has played, so the main page can show who is away ---------- */
+const folk = new Map(), MONTH = 45 * 864e5, okName = n => typeof n === 'string' && n.trim() && n.length <= 16 && n !== 'Friend';
+if (DB) ready = ready.then(async () => { if (!pool) return; await pool.query('create table if not exists folk (id text primary key, n text not null, seen bigint not null)'); for (const x of (await pool.query('select id, n, seen from folk')).rows) meet(x.id, x.n, Number(x.seen)); }).catch(e => console.error('players not loaded:', e.message));
+function meet(id, n, seen) { if (!okId(id) || id.startsWith('cpu') || !okName(n) || !Number.isFinite(seen) || seen > Date.now() + 6e4 || seen < Date.now() - MONTH) return false; const o = folk.get(id); if (o && o.seen >= seen) return false; if (!o && folk.size >= 500) { let k, t = Infinity; for (const [i, f] of folk) if (f.seen < t) { t = f.seen; k = i; } folk.delete(k); } folk.set(id, { n, seen }); return true; }
+function here(w, gone) { const n = w.pres && w.pres.nm; if (!okName(n)) return; const o = folk.get(w.pub); if (!gone && o && o.n === n && Date.now() - o.seen < 6e4) return; if (!meet(w.pub, n, Date.now())) return; const seen = folk.get(w.pub).seen; all({ t: 'folk', id: w.pub, n, seen }); if (pool) pool.query('insert into folk (id, n, seen) values ($1, $2, $3) on conflict (id) do update set n = excluded.n, seen = excluded.seen', [w.pub, n, seen]).catch(e => console.error('save failed:', e.message)); }
+const VERSION = crypto.createHash('sha1').update(Object.values(files).map(f => f.tag).join()).digest('hex').slice(0, 10);
+
 /* ---------- players ---------- */
 const same = (a, b) => { const h = s => crypto.createHash('sha256').update(String(s)).digest(); return crypto.timingSafeEqual(h(a), h(b)); };
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1 << 20 }), players = new Map(), fails = new Map();
@@ -65,7 +72,7 @@ setInterval(() => fails.clear(), 10 * 60 * 1000).unref();
 wss.on('connection', (w, q) => {
   const ip = String(q.headers['x-forwarded-for'] || q.socket.remoteAddress).split(',')[0].trim(); let budget = 80; const refill = setInterval(() => { budget = Math.min(80, budget + 40); }, 1000), late = setTimeout(() => w.pub || w.close(), 15000);
   w.alive = true; w.on('pong', () => { w.alive = true; }); w.on('error', () => {});
-  w.on('close', () => { clearInterval(refill); clearTimeout(late); if (players.get(w.peer) === w) { players.delete(w.peer); all({ t: 'left', peer: w.peer }); } });
+  w.on('close', () => { clearInterval(refill); clearTimeout(late); if (players.get(w.peer) === w) { players.delete(w.peer); here(w, true); all({ t: 'left', peer: w.peer }); } });
   w.on('message', async raw => {
     w.alive = true; if (--budget < 0) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'ping') return send(w, { t: 'pong' });
@@ -74,8 +81,9 @@ wss.on('connection', (w, q) => {
       await ready; if (w.readyState !== 1 || w.pub) return; clearTimeout(late); w.pub = 'p_' + crypto.createHash('sha256').update('hare:' + m.key).digest('hex').slice(0, 24); w.peer = crypto.randomBytes(8).toString('hex'); w.pres = {}; w.admin = false;
       if (PIN && m.pin && (fails.get(ip) || 0) < 20) { w.admin = same(m.pin, PIN); if (!w.admin) fails.set(ip, (fails.get(ip) || 0) + 1); }
       if (!pool && Array.isArray(m.seed)) { let n = 0; for (const x of m.seed.slice(0, 3000)) { if (!Array.isArray(x)) continue; const v = addRow(x[0], x[1]); if (v) { n++; all({ t: 'row', id: x[0], v }); } } if (Number.isFinite(m.since) && m.since > since && m.since <= Date.now()) { since = m.since; all({ t: 'since', since }); } if (n) console.log('league rows restored from a phone:', n); }
-      console.log('player joined by', w instanceof Link ? 'web requests' : 'websocket'); send(w, { t: 'welcome', peer: w.peer, id: w.pub, admin: w.admin, since, league: [...league], peers: [...players.values()].map(p => [p.peer, p.pub, p.pres]) }); players.set(w.peer, w); return all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
-    if (m.t === 'pres' && m.p && typeof m.p === 'object' && !Array.isArray(m.p) && raw.length <= 6000) { w.pres = m.p; all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
+      if (!pool && Array.isArray(m.folk)) for (const x of m.folk.slice(0, 300)) if (Array.isArray(x) && meet(x[0], x[1], x[2])) all({ t: 'folk', id: x[0], n: x[1], seen: x[2] });
+      console.log('player joined by', w instanceof Link ? 'web requests' : 'websocket'); send(w, { t: 'welcome', peer: w.peer, id: w.pub, admin: w.admin, since, v: VERSION, folk: [...folk].map(([i, f]) => [i, f.n, f.seen]), league: [...league], peers: [...players.values()].map(p => [p.peer, p.pub, p.pres]) }); players.set(w.peer, w); return all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
+    if (m.t === 'pres' && m.p && typeof m.p === 'object' && !Array.isArray(m.p) && raw.length <= 6000) { w.pres = m.p; here(w); all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
     else if (m.t === 'row') { const mineToo = m.v && (m.v.w === w.pub || m.v.l === w.pub), v = mineToo && addRow(m.id, m.v); if (v) all({ t: 'row', id: m.id, v }); send(w, { t: 'saved', id: m.id, ok: league.has(m.id) }); }
     else if (m.t === 'season') { if (!w.admin) return send(w, { t: 'season', ok: false }); since = Date.now(); keepSince(); all({ t: 'since', since }); send(w, { t: 'season', ok: true }); }
   });

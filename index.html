@@ -27,7 +27,7 @@ button{cursor:pointer;border:0;background:none}
 <style>
 #menu{position:fixed;inset:0;overflow:auto;color:#2e0a13;background:linear-gradient(90deg,#2b170e 0 9px,#0000 9px calc(100% - 9px),#2b170e calc(100% - 9px)),linear-gradient(#2b170e 0 16px,#0000 16px),radial-gradient(circle at 50% 30%,#fbf1da,#ead7b2);display:grid;place-items:center}
 #menu .in{width:min(420px,100%);padding:14px 20px 22px;display:grid;gap:11px}
-#menu svg{width:100%;max-height:27vh;filter:drop-shadow(0 6px 8px #0005);display:block;margin:auto}
+#menu svg{width:100%;max-height:19vh;filter:drop-shadow(0 6px 8px #0005);display:block;margin:auto}
 #menu h1{font:900 clamp(38px,11.5vw,50px)/1 "Vollkorn SC",Georgia,serif;margin:0;text-align:center}
 #menu p{margin:0 0 -6px;font-weight:600}
 .seg.two{grid-template-columns:1fr 1fr}
@@ -36,6 +36,21 @@ button{cursor:pointer;border:0;background:none}
 .seg button[aria-pressed=true]{background:var(--field);color:var(--cream);box-shadow:inset 0 0 0 2px var(--cream);border-radius:8px}
 .links{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
 .links button{min-height:44px;padding:0 14px;text-decoration:underline;text-underline-offset:4px}
+#folk{background:#fffaf0;border-radius:12px;box-shadow:inset 0 0 0 2px #4b122033;padding:12px 12px 14px;display:grid;gap:8px}
+#folk .nm{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;font-weight:600}
+#folk input{height:44px;font-size:16px;border-radius:8px;border:2px solid #4b122055;background:#fff;color:#2e0a13;padding:0 12px;width:100%}#folk input::placeholder{color:#7a5a52}
+#folk .need input{border-color:#c9202b}
+#folk .hd{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border-top:2px solid #4b122022;padding-top:10px;margin-top:4px}#folk h2{font:900 24px/1 "Vollkorn SC",Georgia,serif;margin:0}#tally{font-weight:600;font-size:15px;text-align:right}
+#menu #netMsg{margin:0;font-weight:400;font-size:15px;line-height:1.35}#netMsg:empty{display:none}
+#tables{display:grid;gap:6px}
+.pl2{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:6px 6px 6px 12px;border-radius:8px;text-align:left;background:#e3efe0;color:#2e0a13;font-weight:400}
+.pl2 .dot{flex:none;width:14px;height:14px;border-radius:50%;background:#1e9e4a;box-shadow:0 0 0 4px #1e9e4a33}
+.pl2 .tx{flex:1;line-height:1.25}.pl2 b{display:block;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pl2 small{font-size:14px}
+.pl2 .go{flex:none;font-weight:700;background:#1f5a3c;color:#f6e7c8;border-radius:6px;padding:10px 16px}.pl2 .go:empty{display:none}
+.pl2.busy{background:#fbeccb;cursor:default}.pl2.busy .dot{background:#d98a00;box-shadow:0 0 0 4px #d98a0033}
+.pl2.off{background:#0000000a;color:#6b5f58;cursor:default;min-height:48px}.pl2.off .dot{background:#a79c94;box-shadow:none}.pl2.off b{font-weight:600}
+.pl2.asked{box-shadow:inset 0 0 0 3px #d98a00}.pl2.asked .go{background:#4b1220}
+#more{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
 #menu .ev{margin:-6px 0 0;text-align:center;font-weight:600;font-size:17px}
 #menu .big{background:var(--claret);color:var(--cream)}#menu .big.alt{background:none;color:var(--claret);box-shadow:inset 0 0 0 2px var(--claret)}#menu :focus-visible{outline-color:#1f5a3c}
 </style>
@@ -79,12 +94,15 @@ button{cursor:pointer;border:0;background:none}
 <path d="M142 48C148 30 156 20 170 17C184 14 196 21 208 25C215 28 215 35 208 37C198 40 188 40 180 43C172 51 164 58 156 61Z" fill="#a9622c"/><path d="M190 20C197 22 204 24 208 25C215 28 215 35 208 37C200 39 193 40 186 41C190 34 187 27 190 20Z" fill="#fbf3e2"/>
 <path d="M166 19C153 21 141 29 136 40C142 48 156 44 167 35C174 29 173 20 166 19Z" fill="#6b3414"/><circle cx="182" cy="25" r="2.600" fill="#160b07"/><ellipse cx="211" cy="28.500" rx="3.600" ry="3" fill="#160b07"/><path d="M194 35.500Q202 37 208 33" stroke="#7a4a38" stroke-width="1.500" fill="none"/></g></g></g></svg>
 <h1>Hare &amp; Hounds</h1><p class="ev">East Bergholt</p>
-<p id="lR">Rules</p><div class="seg two" id="rules" role="group" aria-labelledby="lR"><button data-r="bb">Blackball</button><button data-r="int">International</button></div>
+<section id="folk"><div class="nm"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="So friends can see you"></div>
+<div class="hd"><h2>Players</h2><span id="tally"></span></div>
+<p id="netWait" role="status" hidden></p><p id="netMsg" role="status">Connecting…</p><div id="tables"></div><button id="more" hidden></button></section>
+<button class="big alt" id="bInv">Send a friend the link</button>
+<button class="big" id="bResume" hidden>Resume last game</button>
+<p id="lR">Rules for games you start</p><div class="seg two" id="rules" role="group" aria-labelledby="lR"><button data-r="bb">Blackball</button><button data-r="int">International</button></div>
 <p id="lL">Computer</p><div class="seg" id="levels" role="group" aria-labelledby="lL"><button data-l="easy">Easy</button><button data-l="medium">Medium</button><button data-l="hard">Hard</button></div>
 <button class="big" id="bAI">Play the computer</button>
-<button class="big" id="bNet">Play a friend online</button>
 <button class="big alt" id="bPass">Two players, one phone</button>
-<button class="big alt" id="bResume" hidden>Resume last game</button>
 <div class="links"><button id="bLeague">League table</button><button id="bRules">Rules and controls</button></div>
 </div></main>
 
@@ -150,29 +168,12 @@ dialog h2{font:900 28px/1.05 "Vollkorn SC",Georgia,serif;margin:0 0 10px}dialog 
 dialog ul{margin:0;padding-left:20px}dialog li{margin:3px 0}dialog p{margin:0 0 10px}
 dialog .big{margin-top:10px}
 dialog input{width:100%;min-height:46px;font-size:16px;border-radius:8px;border:2px solid #f6e7c866;background:#2e0a13;padding:0 12px;margin:4px 0 12px}
-#tables{display:grid;gap:8px;margin:0 0 6px}
-#tables>div{display:flex;align-items:center;gap:10px;background:#1f5a3c;border-radius:8px;padding:6px 6px 6px 14px}
-#tables b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#tables button{min-height:44px;padding:0 18px;border-radius:6px;background:var(--cream);color:var(--deep);font-weight:700}
-</style>
-<style>
-#tables>div.here{background:none;box-shadow:inset 0 0 0 1.5px #f6e7c84d;min-height:44px}#tables small{font-size:14px;padding-right:10px}
-#tables .pl2{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;height:auto;padding:8px 8px 8px 14px;border-radius:8px;background:#1f5a3c;color:var(--cream);text-align:left;font-weight:400}
-#tables .pl2 span{flex:1}#tables .pl2 b{display:block;font-size:18px;line-height:1.2}#tables .pl2 small{padding:0;opacity:.9}#tables .pl2 i{font-style:normal;font-weight:700;background:var(--cream);color:var(--deep);border-radius:6px;padding:10px 16px}
-#tables .pl2:disabled{background:none;box-shadow:inset 0 0 0 1.5px #f6e7c84d;cursor:default}#tables .pl2.asked{box-shadow:inset 0 0 0 3px var(--yellow)}
-#dNet h3{margin-top:18px}#dNet .two{margin-bottom:4px}#dNet>p{margin-bottom:6px}
 #lgT{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#lgT th{font-size:14px;font-weight:600;text-align:right;padding:6px 4px;border-bottom:2px solid var(--brass)}#lgT td{text-align:right;padding:10px 4px;border-bottom:1px solid #f6e7c833;font-size:17px}
 #lgT th:nth-child(2),#lgT td:nth-child(2){text-align:left;font-weight:700;overflow-wrap:anywhere}#lgT th:first-child,#lgT td:first-child{text-align:left;width:32px;padding-left:8px}#lgT .me{background:#1f5a3c}
 #lgR{list-style:none;padding:0;margin:0}#lgR li{display:flex;justify-content:space-between;gap:10px;margin:0;padding:6px 0;font-size:15px}#lgR span:last-child{white-space:nowrap;opacity:.85}
 dialog .seg{box-shadow:inset 0 0 0 2px #f6e7c866}#lgF{margin-bottom:12px}#lgT .cpu td:nth-child(2){font-weight:400}#lgN{margin-top:16px}#lgN input{margin-bottom:0}
 #over .lg{font-weight:700}
 </style>
-<dialog id="dNet"><h2>Play online</h2>
-<p id="netWait" role="status" hidden></p>
-<label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="So friends can see you">
-<p>Rules for games you start</p><div class="seg two" id="rules2" role="group" aria-label="Rules for games you start"><button data-r="bb">Blackball</button><button data-r="int">International</button></div>
-<h3 id="plH">Players online</h3><p id="netMsg" role="status">Connecting…</p><div id="tables"></div>
-<button class="big alt" id="bInv">Send the game to a friend</button>
-<button class="big alt" data-x>Close</button></dialog>
 <dialog id="dAsk"><h2 id="askT"></h2><p id="askR"></p><button class="big" id="askY">Play</button><button class="big alt" id="askN">Not now</button></dialog>
 <dialog id="dLeague"><h2>League table</h2><div class="seg" id="lgF" role="group" aria-label="Which frames"><button data-f="all">All</button><button data-f="pals">Friends</button><button data-f="cpu">Computer</button></div><p id="lgMsg" role="status"></p><table id="lgT" hidden><thead><tr><th></th><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Win %</th></tr></thead><tbody></tbody></table>
 <div id="lgN"><label for="lgNick">Your name in the league</label><input id="lgNick" maxlength="16" autocomplete="off" placeholder="So friends know who you are"></div>
