@@ -11,7 +11,7 @@ const url = new URL(location.href), q = url.searchParams; let changed = false; i
 let rows = new Map(), since = 0; try { const s = JSON.parse(get('league') || 'null'); if (s) { rows = new Map(s.rows); since = s.since || 0; } } catch {}
 let folk = new Map(); try { folk = new Map((JSON.parse(get('folk') || '[]')).map(x => [x[0], x])); } catch {}
 const storeFolk = () => put('folk', JSON.stringify([...folk.values()].sort((a, b) => b[2] - a[2]).slice(0, 300))), meet = x => { if (Array.isArray(x) && typeof x[1] === 'string' && Number.isFinite(x[2]) && !((folk.get(x[0]) || [])[2] >= x[2])) folk.set(x[0], x); };
-window.HARE_FOLK = () => [...folk.values()].filter(x => Date.now() - x[2] < 45 * 864e5);
+window.HARE_FOLK = () => [...folk.values()].filter(x => !/^test (one|two)$/i.test(x[1]) && Date.now() - x[2] < 45 * 864e5);
 let version = '', stale = false;   // when a new version goes live, phones sitting on the main page fetch it by themselves
 setInterval(() => { const a = document.activeElement; if (stale && !document.getElementById('menu').hidden && !document.querySelector('dialog[open]') && !(a && a.tagName === 'INPUT') && !me.presence.inv && !me.presence.want) location.reload(); }, 3000);
 const store = () => put('league', JSON.stringify({ rows: [...rows], since }));
