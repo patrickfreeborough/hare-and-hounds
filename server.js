@@ -15,6 +15,7 @@ const server = http.createServer((q, r) => {
   const p = q.url.split('?')[0];
   if (p === '/health') { r.writeHead(200, { 'content-type': 'text/plain' }); return r.end('ok'); }
   if (p === '/robots.txt') { r.writeHead(200, { 'content-type': 'text/plain' }); return r.end('User-agent: *\nDisallow: /\n'); }
+  if (p === '/poll' || p.startsWith('/poll/')) return poll(q, r, p.slice(6));
   const f = files[p === '/' ? '/index.html' : p];
   if (!f || (q.method !== 'GET' && q.method !== 'HEAD')) { r.writeHead(404, { 'content-type': 'text/plain' }); return r.end('Not found'); }
   const h = { 'content-type': f.type, etag: f.tag, 'cache-control': 'no-cache', 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex' };
@@ -42,6 +43,24 @@ const same = (a, b) => { const h = s => crypto.createHash('sha256').update(Strin
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 1 << 20 }), players = new Map(), fails = new Map();
 const send = (w, m) => { if (w.readyState === 1 && w.bufferedAmount < 1e6) w.send(JSON.stringify(m)); };
 const all = (m, not) => { const s = JSON.stringify(m); for (const p of players.values()) if (p !== not && p.readyState === 1 && p.bufferedAmount < 1e6) p.send(s); };
+
+/* ---------- fallback for networks that block WebSockets: the same messages over ordinary requests ---------- */
+const links = new Map();
+class Link extends require('events') {
+  constructor(req) { super(); this.headers = req.headers; this.socket = req.socket; this.readyState = 1; this.bufferedAmount = 0; this.q = []; this.seen = Date.now(); this.wait = null; this.sid = crypto.randomBytes(18).toString('hex'); links.set(this.sid, this); }
+  send(s) { if (this.readyState !== 1) return; this.q.push(s); if (this.q.length > 600) return this.close(); if (this.wait && !this.t) this.t = setTimeout(() => this.flush(), 20); }
+  flush() { clearTimeout(this.t); this.t = 0; const r = this.wait; if (!r) return; this.wait = null; clearTimeout(this.hold); reply(r, 200, '[' + this.q.splice(0).join(',') + ']'); }
+  close() { if (this.readyState !== 1) return; this.flush(); this.readyState = 3; links.delete(this.sid); this.emit('close'); }
+}
+const reply = (r, n, s) => { if (r.destroyed) return; r.writeHead(n, { 'content-type': 'application/json', 'cache-control': 'no-store' }); r.end(s); };
+setInterval(() => { for (const l of links.values()) if (Date.now() - l.seen > 40000) l.close(); }, 5000).unref();
+function poll(q, r, sid) {
+  if (!sid) { if (q.method !== 'POST') return reply(r, 405, '{}'); if (links.size >= 60) return reply(r, 503, '{}'); const l = new Link(q); wss.emit('connection', l, q); return reply(r, 200, JSON.stringify({ sid: l.sid })); }
+  const l = links.get(sid); if (!l) return reply(r, 410, '{}'); l.seen = Date.now();
+  if (q.method === 'GET') { if (l.wait) l.flush(); l.wait = r; r.on('close', () => { if (l.wait === r) { l.wait = null; clearTimeout(l.hold); } }); if (l.q.length) return l.flush(); l.hold = setTimeout(() => l.flush(), 20000); return; }
+  if (q.method === 'DELETE') { l.close(); return reply(r, 200, '{}'); }
+  let b = [], n = 0; q.on('data', c => { n += c.length; if (n > 1 << 20) { q.destroy(); return; } b.push(c); }); q.on('end', () => { let a; try { a = JSON.parse(Buffer.concat(b)); } catch { return reply(r, 400, '{}'); } if (Array.isArray(a)) for (const m of a.slice(0, 50)) if (typeof m === 'string') l.emit('message', m); reply(r, 200, '{}'); });
+}
 setInterval(() => fails.clear(), 10 * 60 * 1000).unref();
 wss.on('connection', (w, q) => {
   const ip = String(q.headers['x-forwarded-for'] || q.socket.remoteAddress).split(',')[0].trim(); let budget = 80; const refill = setInterval(() => { budget = Math.min(80, budget + 40); }, 1000), late = setTimeout(() => w.pub || w.close(), 15000);
@@ -56,7 +75,7 @@ wss.on('connection', (w, q) => {
       await ready; if (w.readyState !== 1 || w.pub) return; clearTimeout(late); w.pub = 'p_' + crypto.createHash('sha256').update('hare:' + m.key).digest('hex').slice(0, 24); w.peer = crypto.randomBytes(8).toString('hex'); w.pres = {}; w.admin = false;
       if (PIN && m.pin && (fails.get(ip) || 0) < 20) { w.admin = same(m.pin, PIN); if (!w.admin) fails.set(ip, (fails.get(ip) || 0) + 1); }
       if (!pool && Array.isArray(m.seed)) { let n = 0; for (const x of m.seed.slice(0, 3000)) { if (!Array.isArray(x)) continue; const v = addRow(x[0], x[1]); if (v) { n++; all({ t: 'row', id: x[0], v }); } } if (Number.isFinite(m.since) && m.since > since && m.since <= Date.now()) { since = m.since; all({ t: 'since', since }); } if (n) console.log('league rows restored from a phone:', n); }
-      send(w, { t: 'welcome', peer: w.peer, id: w.pub, admin: w.admin, since, league: [...league], peers: [...players.values()].map(p => [p.peer, p.pub, p.pres]) }); players.set(w.peer, w); return all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
+      console.log('player joined by', w instanceof Link ? 'web requests' : 'websocket'); send(w, { t: 'welcome', peer: w.peer, id: w.pub, admin: w.admin, since, league: [...league], peers: [...players.values()].map(p => [p.peer, p.pub, p.pres]) }); players.set(w.peer, w); return all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
     if (m.t === 'pres' && m.p && typeof m.p === 'object' && !Array.isArray(m.p) && raw.length <= 6000) { w.pres = m.p; all({ t: 'pres', peer: w.peer, by: w.pub, p: w.pres }, w); }
     else if (m.t === 'row') { const mineToo = m.v && (m.v.w === w.pub || m.v.l === w.pub), v = mineToo && addRow(m.id, m.v); if (v) all({ t: 'row', id: m.id, v }); send(w, { t: 'saved', id: m.id, ok: league.has(m.id) }); }
     else if (m.t === 'season') { if (!w.admin) return send(w, { t: 'season', ok: false }); since = Date.now(); keepSince(); all({ t: 'since', since }); send(w, { t: 'season', ok: true }); }
