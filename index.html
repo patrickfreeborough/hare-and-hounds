@@ -156,26 +156,24 @@ dialog input{width:100%;min-height:46px;font-size:16px;border-radius:8px;border:
 </style>
 <style>
 #tables>div.here{background:none;box-shadow:inset 0 0 0 1.5px #f6e7c84d;min-height:44px}#tables small{font-size:14px;padding-right:10px}
-#seats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 12px}
-#seats div{border-radius:10px;padding:14px 8px;text-align:center;box-shadow:inset 0 0 0 2px #f6e7c84d;display:grid;gap:4px;align-content:center;min-height:104px}
-#seats div.in{background:#1f5a3c;box-shadow:none}#seats div.rdy{box-shadow:inset 0 0 0 3px var(--yellow)}
-#seats b{font-size:18px;overflow-wrap:anywhere;line-height:1.2}#seats span{font-size:15px}#seats .rdy span{font-weight:700;color:#ffe07a}
+#tables .pl2{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;height:auto;padding:8px 8px 8px 14px;border-radius:8px;background:#1f5a3c;color:var(--cream);text-align:left;font-weight:400}
+#tables .pl2 span{flex:1}#tables .pl2 b{display:block;font-size:18px;line-height:1.2}#tables .pl2 small{padding:0;opacity:.9}#tables .pl2 i{font-style:normal;font-weight:700;background:var(--cream);color:var(--deep);border-radius:6px;padding:10px 16px}
+#tables .pl2:disabled{background:none;box-shadow:inset 0 0 0 1.5px #f6e7c84d;cursor:default}#tables .pl2.asked{box-shadow:inset 0 0 0 3px var(--yellow)}
+#dNet h3{margin-top:18px}#dNet .two{margin-bottom:4px}#dNet>p{margin-bottom:6px}
 #lgT{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}#lgT th{font-size:14px;font-weight:600;text-align:right;padding:6px 4px;border-bottom:2px solid var(--brass)}#lgT td{text-align:right;padding:10px 4px;border-bottom:1px solid #f6e7c833;font-size:17px}
 #lgT th:nth-child(2),#lgT td:nth-child(2){text-align:left;font-weight:700;overflow-wrap:anywhere}#lgT th:first-child,#lgT td:first-child{text-align:left;width:32px;padding-left:8px}#lgT .me{background:#1f5a3c}
 #lgR{list-style:none;padding:0;margin:0}#lgR li{display:flex;justify-content:space-between;gap:10px;margin:0;padding:6px 0;font-size:15px}#lgR span:last-child{white-space:nowrap;opacity:.85}
 dialog .seg{box-shadow:inset 0 0 0 2px #f6e7c866}#lgF{margin-bottom:12px}#lgT .cpu td:nth-child(2){font-weight:400}#lgN{margin-top:16px}#lgN input{margin-bottom:0}
 #over .lg{font-weight:700}
 </style>
-<dialog id="dNet"><div id="hall"><h2>Play online</h2>
+<dialog id="dNet"><h2>Play online</h2>
 <p id="netWait" role="status" hidden></p>
-<form id="gate" hidden><p id="gateMsg"></p><label for="gateC">Club code</label><input id="gateC" autocomplete="off" autocapitalize="none"><button class="big">Go in</button></form>
-<div id="hallIn"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" placeholder="Name on the scoreboard">
-<p id="netMsg" role="status">Connecting…</p><div id="tables"></div>
-<button class="big" id="bHost" disabled>Set up a table</button>
-<button class="big alt" id="bInv">Invite a friend</button></div>
-<button class="big alt" data-x>Close</button></div>
-<div id="room" hidden><h2 id="rmT"></h2><p id="rmR"></p><div id="seats"><div><b></b><span></span></div><div><b></b><span></span></div></div>
-<p id="rmMsg" role="status"></p><button class="big" id="bReady">I'm ready</button><button class="big alt" id="bStand">Leave table</button></div></dialog>
+<label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="So friends can see you">
+<p>Rules for games you start</p><div class="seg two" id="rules2" role="group" aria-label="Rules for games you start"><button data-r="bb">Blackball</button><button data-r="int">International</button></div>
+<h3 id="plH">Players online</h3><p id="netMsg" role="status">Connecting…</p><div id="tables"></div>
+<button class="big alt" id="bInv">Send the game to a friend</button>
+<button class="big alt" data-x>Close</button></dialog>
+<dialog id="dAsk"><h2 id="askT"></h2><p id="askR"></p><button class="big" id="askY">Play</button><button class="big alt" id="askN">Not now</button></dialog>
 <dialog id="dLeague"><h2>League table</h2><div class="seg" id="lgF" role="group" aria-label="Which frames"><button data-f="all">All</button><button data-f="pals">Friends</button><button data-f="cpu">Computer</button></div><p id="lgMsg" role="status"></p><table id="lgT" hidden><thead><tr><th></th><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Win %</th></tr></thead><tbody></tbody></table>
 <div id="lgN"><label for="lgNick">Your name in the league</label><input id="lgNick" maxlength="16" autocomplete="off" placeholder="So friends know who you are"></div>
 <div id="lgRW" hidden><h3>Latest frames</h3><ul id="lgR"></ul></div>

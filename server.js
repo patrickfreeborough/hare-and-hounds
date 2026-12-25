@@ -2,7 +2,7 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), zlib = require('zlib');
 const { WebSocketServer } = require('ws');
-const PORT = process.env.PORT || 3000, CODE = (process.env.CLUB_CODE || '').trim().toLowerCase(), PIN = (process.env.OWNER_PIN || '').trim(), DB = process.env.DATABASE_URL || '';
+const PORT = process.env.PORT || 3000, PIN = (process.env.OWNER_PIN || '').trim(), DB = process.env.DATABASE_URL || '';
 
 /* ---------- files: only the ones listed here are ever served ---------- */
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', json: 'application/manifest+json' };
@@ -70,7 +70,6 @@ wss.on('connection', (w, q) => {
     w.alive = true; if (--budget < 0) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
     if (m.t === 'ping') return send(w, { t: 'pong' });
     if (!w.pub) { if (m.t !== 'hello' || typeof m.key !== 'string' || !/^[a-f0-9]{32}$/.test(m.key)) return;
-      if (CODE) { if ((fails.get(ip) || 0) >= 20) return send(w, { t: 'code', wait: true }); if (!same(String(m.code || '').trim().toLowerCase(), CODE)) { if (m.code) fails.set(ip, (fails.get(ip) || 0) + 1); return send(w, { t: 'code', bad: !!m.code }); } }
       if (players.size >= 60) return send(w, { t: 'full' });
       await ready; if (w.readyState !== 1 || w.pub) return; clearTimeout(late); w.pub = 'p_' + crypto.createHash('sha256').update('hare:' + m.key).digest('hex').slice(0, 24); w.peer = crypto.randomBytes(8).toString('hex'); w.pres = {}; w.admin = false;
       if (PIN && m.pin && (fails.get(ip) || 0) < 20) { w.admin = same(m.pin, PIN); if (!w.admin) fails.set(ip, (fails.get(ip) || 0) + 1); }
@@ -82,4 +81,4 @@ wss.on('connection', (w, q) => {
   });
 });
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 20000).unref();
-ready.then(() => server.listen(PORT, () => console.log('Hare and Hounds is open on port ' + PORT + (CODE ? '' : ' (no CLUB_CODE set, so anyone with the link can play online)'))));
+ready.then(() => server.listen(PORT, () => console.log('Hare and Hounds is open on port ' + PORT)));

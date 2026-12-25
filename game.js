@@ -9,7 +9,7 @@ let pid = store.get('pid', ''); if (!pid) { pid = Math.random().toString(36).sli
 let mode = '', S = null, names = ['You', 'Computer'], phase = 'idle';   // aim | run | think | over
 let cpu = opt.level, mid = '';   // computer level and league match id for the game in progress
 let ang = -Math.PI/2, power = 0, spin = [0, 0], cue = [0, 0], balls = [], pending = null, runId = 0, anim = { pull: 0, strike: 0 }, drops = [];
-const net = { room: null, t: '', seat: 0, opp: '', oppPeer: null, oppU: '', mate: null, open: false, want: '', rdy: false, last: null };
+const net = { room: null, t: '', seat: 0, opp: '', oppPeer: null, oppU: '', inv: '', invName: '', since: 0, open: false, want: '', last: null };
 const NOCHAT = () => ({ log: [], out: [], ci: 0, seen: 0, unread: 0 }); let talk = NOCHAT();
 const mine = () => mode === 'pass' || (mode === 'ai' ? S.turn === 0 : S.turn === net.seat);
 const canPlay = () => S && phase === 'aim' && mine();
@@ -146,7 +146,7 @@ bind3($('c3')); $('bView').onclick = $('bView2').onclick = () => { setView(opt.v
 /* ---------- game flow ---------- */
 const WHY = { inoff: 'in-off', miss: 'missed everything', wrong: 'hit the wrong ball first', theirs: "only potted the other colour", cushion: 'no pot and no cushion', break: 'weak break' };
 const COL = ['', 'reds', 'yellows'];
-function begin(m, s, nm) { mode = m; names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
+function begin(m, s, nm) { mode = m; if (m !== 'net') pres({ solo: 1 }); else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
 function ready() { runId++; cue = S.b[0].slice(); power = 0; spin = [0, 0]; showSpin(); const t = target(); ang = Math.atan2(t[1]-cue[1], t[0]-cue[0]); if (wide === false && !S.broke) ang = -Math.PI/2; phase = S.won >= 0 ? 'over' : 'aim'; hud(); save(); setPow(0);
   if (S.won >= 0) return finish(); $('over').hidden = true;
   if (mode === 'ai' && S.turn === 1) computer(); }
@@ -180,7 +180,7 @@ function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggl
     if (mode === 'net' && !net.oppPeer) t = names[1-net.seat]+(peers().some(p => p.presence.id === net.opp) ? ' has left the table.' : ' has dropped out. Waiting for them to come back…'); }
   s.textContent = t; s.classList.toggle('foul', foul && phase !== 'run' && S.won < 0); }
 function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
-function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; $('game').hidden = true; $('menu').hidden = false; menu(); }
+function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); }
 
 /* ---------- controls ---------- */
 let drag = null;
@@ -221,50 +221,56 @@ function sendAim() { pres({ aim: { n: S.n, a: +ang.toFixed(4), x: cue[0], y: cue
 const peers = () => net.room ? net.room.peers().filter(p => p.kind === 'viewer' && !p.sameTab && p.presence && p.presence.id && p.presence.id !== pid) : [];
 async function connect() { if (net.room) return true; if (!window.claude || !claude.use) { say('Online play needs the published game, opened while signed in to Claude.'); return false; }
   say('Connecting…'); await Promise.race([whoami, new Promise(r => setTimeout(r, 4000))]); const r = await claude.use('room').catch(() => null); if (!r) { say('Online play is not available here. Sign in to Claude, and make sure you were invited to this game.'); return false; }
-  if (net.room) return true; net.room = r; r.onPeers(onPeers, () => { net.room = null; net.oppPeer = null; say('Online connection closed. Reload the page to try again.'); $('bHost').disabled = true; if (mode === 'net') hud(); }); pres({ id: pid, nm: opt.nick || 'Friend', u: uid }); flush(); return true; }
+  if (net.room) return true; net.room = r; r.onPeers(onPeers, () => { net.room = null; net.oppPeer = null; say('Online connection closed. Reload the page to try again.'); if (mode === 'net') hud(); }); pres({ id: pid, nm: opt.nick || 'Friend', u: uid }); flush(); return true; }
 const newest = l => l.sort((a, b) => (b.updatedAt||0)-(a.updatedAt||0))[0] || null;
-function onPeers() { collect(); if (mode !== 'net') seat(); lobby(); if (mode === 'net') pull(); }
-// The lobby. The host seats whoever asks (want); the frame starts once both are ready, or as soon as one side has started (on).
+const nameless = p => !p.presence.nm || p.presence.nm === 'Friend';
+function onPeers() { collect(); if (mode !== 'net') seat(); lobby(); count(); if (mode === 'net') pull(); }
+// Invites. The one who asks sets inv (whose name was tapped) and t (a match id). The other answers with want, or no. Then both go to the table.
+const find = id => newest(peers().filter(p => p.presence.id === id));
+const lastOk = p => p.presence.last && okState(p.presence.last.to);
+let stick = 0; const notice = t => { say(t); stick = Date.now()+7000; setTimeout(() => { rowKey = ''; lobby(); }, 7100); };
+let asking = null, turned = new Set(), lostAt = 0;
 function seat() {
-  if (net.open) { const q = peers().filter(p => p.presence.want === pid && p.presence.t === net.t), g = newest(q.filter(p => p.presence.id === net.opp)) || q[0] || null, id = g ? g.presence.id : '';
-    net.mate = g; if (id !== net.opp) { net.opp = id; net.rdy = false; pres({ vs: id || null, open: id ? null : 1, rdy: null }); if (id) blip(660, .15, .15, 0); } }
-  else if (net.want) { const h = newest(peers().filter(p => p.presence.id === net.want));
-    if (h && h.presence.t !== net.t) { quitTable(); return say('That table has closed.'); }
-    if (h && h.presence.vs && h.presence.vs !== pid) { quitTable(); return say('Someone else took that seat.'); }
-    const ok = !!h && h.presence.vs === pid; net.mate = h; if (ok && !net.opp) net.opp = net.want; else if (h && !ok && net.opp) { net.opp = ''; net.rdy = false; pres({ rdy: null }); } }
-  else return;
-  const p = net.opp && net.mate && net.mate.presence; if (!p) return; const last = net.open ? net.last : p.last;
-  if (((net.rdy && p.rdy) || p.on === 1) && last && okState(last.to)) {
-    const n = net.open ? [opt.nick, nameOf(net.mate)] : [nameOf(net.mate), opt.nick]; net.last = { from: null, shot: null, to: last.to }; net.oppU = uidOf(net.mate); net.open = false; net.want = ''; net.rdy = false;
-    pres({ open: null, rdy: null, on: 1, vs: net.opp, last: net.last }); audio(); blip(880, .25, .15, 0); begin('net', last.to, n); } }
+  if (net.open) { const g = find(net.inv), nm = net.invName;
+    if (!g) { lostAt = lostAt || Date.now(); if (Date.now()-lostAt > 12000) { quitTable(); notice(nm+' has gone offline.'); } return; } lostAt = 0;
+    if (g.presence.want === pid && g.presence.t === net.t) return start(0, g);
+    if (g.presence.no === net.t) { quitTable(); return notice(nm+' can\u2019t play just now.'); }
+    if (g.presence.on) { quitTable(); return notice(nm+' has started another game.'); }
+    if (g.presence.inv === pid && lastOk(g) && pid > net.inv) { quitTable(); return accept(g); } }   // both asked at once: one side gives way
+  else if (net.want) { const h = find(net.want); if (h && h.presence.vs === pid && h.presence.on === 1 && h.presence.t === net.t && lastOk(h)) return start(1, h);
+    if (h ? h.presence.t !== net.t : Date.now()-net.since > 12000) { quitTable(); notice('That game is no longer open.'); } return; }
+  const q = newest(peers().filter(p => p.presence.inv === pid && typeof p.presence.t === 'string' && p.presence.t && lastOk(p) && !turned.has(p.presence.t)));
+  if (!q || net.open) { if (asking) { asking = null; $('dAsk').close(); } return; }
+  if (!asking || asking.presence.t !== q.presence.t) { $('askT').textContent = nameOf(q)+' wants to play you'; $('askR').textContent = RULES[q.presence.last.to.rule || 'bb']+' rules.'+(mode === 'ai' ? ' Your game against the computer will be saved for later.' : mode === 'pass' ? ' Your current game will be saved for later.' : ''); if (!$('dAsk').open) $('dAsk').showModal(); blip(660, .18, .2, 0); setTimeout(() => blip(880, .25, .2, 0), 180); try { navigator.vibrate && navigator.vibrate(200); } catch {} } asking = q; }
+function start(s, m) { const p = m.presence, last = s ? p.last : net.last; asking = null; Object.assign(net, { seat: s, opp: p.id, oppU: uidOf(m), open: false, want: '', inv: '', last: { from: null, shot: null, to: last.to } });
+  pres({ inv: null, no: null, on: 1, t: net.t, vs: net.opp, last: net.last }); blip(880, .25, .15, 0); const nm = opt.nick || 'You'; begin('net', last.to, s ? [nameOf(m), nm] : [nm, nameOf(m)]); }
+function invite(p) { audio(); if (!nick()) return; quitTable(); net.t = Math.random().toString(36).slice(2, 10).padEnd(6, '0'); net.inv = p.presence.id; net.invName = nameOf(p); net.open = true; lostAt = 0; net.last = { from: null, shot: null, to: E.fresh(Math.random() < .5 ? 0 : 1, 0, 0, opt.rule) };
+  pres({ t: net.t, inv: net.inv, last: net.last, no: null }); const t = net.t, nm = net.invName; setTimeout(() => { if (net.open && net.t === t) { quitTable(); notice(nm+' did not answer. Try again in a moment.'); lobby(); } }, 60000); stick = 0; say('Waiting for '+nm+' to answer…'); lobby(); }
+function accept(q) { const t = q.presence.t; asking = null; if ($('dAsk').open) $('dAsk').close(); quitTable(); net.t = t; net.want = q.presence.id; net.since = Date.now(); pres({ t, want: net.want, no: null }); say('Starting your game with '+nameOf(q)+'\u2026'); seat(); }
+$('askY').onclick = () => { audio(); if (asking) accept(asking); };
+const refuse = () => { if (!asking) return; const t = asking.presence.t; turned.add(t); asking = null; if ($('dAsk').open) $('dAsk').close(); pres({ no: t }); };
+$('askN').onclick = refuse; $('dAsk').addEventListener('cancel', e => { e.preventDefault(); refuse(); });
+setInterval(() => { if (net.room && mode !== 'net' && (net.open || net.want)) onPeers(); }, 3000);
 const moveNo = p => { const l = p.presence.last; return l && okState(l.to) ? l.to.n : 0; };
 function pull() { const p = peers().filter(p => p.presence.id === net.opp && p.presence.t === net.t).sort((a, b) => moveNo(b)-moveNo(a) || (b.updatedAt||0)-(a.updatedAt||0))[0] || null, had = !!net.oppPeer; net.oppPeer = p; if (had !== !!p && phase !== 'run') hud(); if (p) hear(p.presence.chat); if (!p || phase === 'run') return;
   const m = p.presence.last; if (m && okState(m.to) && m.to.n > S.n) { publish(m); if (m.from && m.from.n === S.n && okState(m.from) && okShot(m.shot)) { S = m.from; const l = m.to; play(m.shot, l); } else { S = m.to; ready(); } return; }
   const a = p.presence.aim; if (a && a.n === S.n && phase === 'aim' && !mine() && [a.a, a.x, a.y, a.p].every(Number.isFinite)) { ang = a.a; cue = [a.x, a.y]; power = Math.max(0, Math.min(1, a.p)); } }
-function lobby() { if (!$('dNet').open) return; const inRoom = net.open || !!net.want; $('hall').hidden = inRoom; $('room').hidden = !inRoom; if (inRoom) return drawRoom();
-  const box = $('tables'); box.textContent = ''; const seen = {}; for (const p of peers()) { const o = seen[p.presence.id]; if (!o || (p.updatedAt||0) > (o.updatedAt||0)) seen[p.presence.id] = p; }
-  const all = Object.values(seen).filter(p => p.presence.open || nameOf(p) !== 'Friend').sort((a, b) => (b.presence.open||0)-(a.presence.open||0)), open = all.filter(p => p.presence.open);
-  for (const p of all) { const d = document.createElement('div'), b = document.createElement('b'); d.append(b);
-    if (p.presence.open) { const l = p.presence.last, r = l && okState(l.to) ? l.to.rule : '', j = document.createElement('button'); b.textContent = nameOf(p)+"'s table"+(r ? ', '+RULES[r] : ''); j.textContent = 'Join'; j.onclick = () => join(p); d.append(j); }
-    else { const s = document.createElement('small'); d.className = 'here'; b.textContent = nameOf(p); s.textContent = p.presence.on ? 'Playing' : p.presence.vs || p.presence.want ? 'At a table' : 'Online'; d.append(s); }
-    box.append(d); }
-  $('bHost').disabled = !net.room;
-  if (net.room) say(open.length ? 'Tap Join to sit down.' : all.length ? 'No table is open yet. Set one up and they can join you.' : 'No one else is online yet. Set up a table and wait for a friend.'); }
-function drawRoom() { const m = net.mate, host = net.open, on = !!net.opp && !!m, them = m ? nameOf(m) : '', l = host ? net.last : m && m.presence.last, r = l && okState(l.to) ? RULES[l.to.rule || 'bb'] : '';
-  $('rmT').textContent = host ? 'Your table' : them ? them+"'s table" : 'Joining table'; $('rmR').textContent = r ? r+' rules' : '';
-  const card = (e, n, t, a, b) => { e.className = (a ? 'in' : '')+(b ? ' rdy' : ''); e.children[0].textContent = n; e.children[1].textContent = t; }, [me, op] = $('seats').children, r2 = on && !!m.presence.rdy;
-  card(me, opt.nick+' (you)', net.rdy ? 'Ready' : 'Not ready', 1, net.rdy); card(op, on ? them : 'Empty seat', on ? r2 ? 'Ready' : 'Joined, not ready' : host ? 'Waiting to join' : 'Connecting', on, r2);
-  $('rmMsg').textContent = !on ? host ? 'Keep this open. Your friend taps Play a friend online, then Join.' : 'Waiting for the table to answer…' : net.rdy ? 'Waiting for '+them+' to tap ready.' : r2 ? them+' is ready and waiting for you.' : 'The frame starts when you are both ready.';
-  $('bReady').disabled = !on; $('bReady').textContent = net.rdy ? 'Not ready after all' : "I'm ready"; }
-function nick() { const v = $('nick').value.trim().slice(0, 16); if (!v) { say('Type your name first.'); $('nick').focus(); return false; } opt.nick = v; saveOpt(); pres({ id: pid, nm: v }); return true; }
-function join(p) { audio(); if (!nick()) return; net.t = String(p.presence.t); net.seat = 1; net.want = p.presence.id; net.opp = ''; net.rdy = false; net.mate = p; pres({ t: net.t, want: net.want, vs: null, last: null, rdy: null, on: null }); onPeers(); }
-function quitTable() { talk = NOCHAT(); chatShut(); Object.assign(net, { t: '', opp: '', oppPeer: null, oppU: '', mate: null, open: false, want: '', rdy: false, last: null }); pres({ rdy: null, on: null, t: null, open: null, want: null, vs: null, last: null, aim: null, chat: null }); }
-$('bReady').onclick = () => { audio(); net.rdy = !net.rdy; pres({ rdy: net.rdy ? 1 : null }); onPeers(); };
-$('bStand').onclick = () => { quitTable(); lobby(); };
-$('bHost').onclick = () => { audio(); if (!nick()) return; net.want = ''; net.opp = ''; net.rdy = false; net.mate = null; net.t = Math.random().toString(36).slice(2, 10); net.seat = 0; net.open = true; net.last = { from: null, shot: null, to: E.fresh(Math.random() < .5 ? 0 : 1, 0, 0, opt.rule) }; pres({ t: net.t, open: 1, want: null, vs: null, rdy: null, on: null, last: net.last }); lobby(); };
-$('bNet').onclick = async () => { audio(); $('nick').value = opt.nick; $('dNet').showModal(); lobby(); if (await connect()) lobby(); };
+let rowKey = '';
+const everyone = () => { const seen = {}; for (const p of peers()) { const o = seen[p.presence.id]; if (!o || (p.updatedAt||0) > (o.updatedAt||0)) seen[p.presence.id] = p; } return Object.values(seen); };
+function count() { const n = everyone().length; $('bNet').textContent = 'Play a friend online'+(n ? ' ('+n+' here)' : ''); }
+function lobby() { if (!$('dNet').open) return; const all = everyone(), named = all.filter(p => !nameless(p)).sort((a, b) => (a.presence.on||0)-(b.presence.on||0) || nameOf(a).localeCompare(nameOf(b))), shy = all.length-named.length;
+  const rows = named.map(p => { const v = p.presence, asked = net.open && net.inv === v.id; return { p, id: v.id, n: nameOf(p), s: v.on ? 'Playing a match' : asked ? 'Invited, waiting for an answer' : v.solo ? 'Playing on their own, tap to invite' : 'Tap to invite', b: v.on ? '' : asked ? 'Cancel' : 'Invite', asked, off: !!v.on }; });
+  const key = JSON.stringify([rows.map(r => [r.id, r.n, r.s]), shy, !!net.room, !!opt.nick]); if (key === rowKey && $('tables').dataset.k === '1') return; rowKey = key; $('tables').dataset.k = '1';   // leave the buttons alone unless something changed
+  const box = $('tables'); box.textContent = ''; for (const r of rows) { const e = document.createElement('button'), t = document.createElement('span'), b = document.createElement('b'), s = document.createElement('small'); e.className = 'pl2'+(r.asked ? ' asked' : ''); e.disabled = r.off; b.textContent = r.n; s.textContent = r.s; t.append(b, s); e.append(t); if (r.b) { const i = document.createElement('i'); i.textContent = r.b; e.append(i); }
+    e.onclick = () => { if (net.open && net.inv === r.id) { quitTable(); notice('Invite cancelled.'); lobby(); } else invite(find(r.id) || r.p); }; box.append(e); }
+  if (net.room && !net.open && !net.want && Date.now() > stick) say(!opt.nick ? 'Type your name above so your friends can see you.' : named.length ? 'Tap a name to invite them to a frame.' : shy ? (shy > 1 ? shy+' people are' : 'Someone is')+' here but still typing their name.' : 'You are online. Nobody else is here yet, so send a friend the link.'); }
+function nick() { const v = clean($('dNet').open ? $('nick').value : opt.nick).slice(0, 16); if (!v) { say('Type your name first, so they know who is asking.'); $('nick').focus(); return false; } opt.nick = v; saveOpt(); pres({ id: pid, nm: v }); return true; }
+let nickT = 0; $('nick').addEventListener('input', () => { clearTimeout(nickT); nickT = setTimeout(() => { opt.nick = clean($('nick').value).slice(0, 16); saveOpt(); pres({ id: pid, nm: opt.nick || 'Friend' }); lobby(); }, 500); });
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('nick').blur(); } });
+function quitTable() { talk = NOCHAT(); chatShut(); Object.assign(net, { t: '', opp: '', oppPeer: null, oppU: '', inv: '', open: false, want: '', last: null }); pres({ inv: null, on: null, t: null, want: null, vs: null, last: null, aim: null, chat: null }); }
+$('bNet').onclick = async () => { audio(); $('nick').value = opt.nick; $('dNet').showModal(); $('tables').dataset.k = ''; ruleUI(); lobby(); if (await connect()) lobby(); if (!opt.nick) $('nick').focus(); else $('nick').blur(); };
 $('dNet').addEventListener('close', () => { if (mode !== 'net' && (net.open || net.want)) quitTable(); });
-async function resumeNet(v) { $('nick').value = opt.nick; $('dNet').showModal(); lobby(); if (!await connect()) return; Object.assign(net, { oppU: v.oppU || v.opp, t: v.t, seat: v.seat, opp: v.opp, last: v.last, open: false, want: '' }); talk = Object.assign(NOCHAT(), v.talk); pres({ on: 1, id: pid, nm: opt.nick, t: v.t, vs: v.opp, last: v.last, chat: talk.out }); const n = []; n[v.seat] = opt.nick; n[1-v.seat] = v.name; begin('net', v.last.to, n); pull(); }
+async function resumeNet(v) { $('nick').value = opt.nick; $('dNet').showModal(); lobby(); if (!await connect()) return; Object.assign(net, { oppU: v.oppU || v.opp, t: v.t, seat: v.seat, opp: v.opp, last: v.last, open: false, want: '' }); talk = Object.assign(NOCHAT(), v.talk); pres({ on: 1, id: pid, nm: opt.nick, t: v.t, vs: v.opp, last: v.last, chat: talk.out }); const n = []; n[v.seat] = opt.nick || 'You'; n[1-v.seat] = v.name; begin('net', v.last.to, n); pull(); }
 
 /* ---------- chat: your last few messages sit in presence beside your move, so they arrive even after a brief drop ---------- */
 const clean = t => String(t).replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, 140);
@@ -319,11 +325,12 @@ $('bLeague').onclick = $('bLeague2').onclick = () => { $('lgNick').value = opt.n
 
 /* ---------- menu ---------- */
 const RULES = { bb: 'Blackball', int: 'International' };
-document.querySelectorAll('#rules button').forEach(b => b.onclick = () => { opt.rule = b.dataset.r; saveOpt(); menu(); });
+const ruleUI = () => document.querySelectorAll('#rules button,#rules2 button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === opt.rule));
+document.querySelectorAll('#rules button,#rules2 button').forEach(b => b.onclick = () => { opt.rule = b.dataset.r; saveOpt(); ruleUI(); });
 const rTab = r => { document.querySelectorAll('#rTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === r)); $('rbb').hidden = r !== 'bb'; $('rint').hidden = r !== 'int'; };
 document.querySelectorAll('#rTabs button').forEach(b => b.onclick = () => rTab(b.dataset.r));
 function resumable() { const n = store.get('net', null), s = store.get('save', null); if (n && n.last && okState(n.last.to) && Date.now()-n.at < 6*36e5) return { n }; if (s && okState(s.S) && (s.S.n > 1)) return { s }; return null; }
-function menu() { document.querySelectorAll('#rules button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === opt.rule)); document.querySelectorAll('#levels button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === opt.level)); const r = resumable(); $('bResume').hidden = !r; if (r) $('bResume').textContent = r.n ? 'Resume game with '+r.n.name : 'Resume last game'; }
+function menu() { ruleUI(); document.querySelectorAll('#levels button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === opt.level)); const r = resumable(); $('bResume').hidden = !r; if (r) $('bResume').textContent = r.n ? 'Resume game with '+r.n.name : 'Resume last game'; }
 document.querySelectorAll('#levels button').forEach(b => b.onclick = () => { opt.level = b.dataset.l; saveOpt(); menu(); });
 const newId = () => Math.random().toString(36).slice(2, 12).padEnd(6, '0');
 $('bAI').onclick = () => { audio(); cpu = opt.level; mid = newId(); begin('ai', E.fresh(Math.random() < .5 ? 0 : 1, 0, 0, opt.rule), ['You', 'Computer']); };
@@ -337,5 +344,5 @@ $('bLeave').onclick = $('bQuit').onclick = () => { $('dMenu').close(); leave(); 
 $('bNext').onclick = nextFrame;
 $('bSnd').onclick = () => { opt.sound = !opt.sound; saveOpt(); sndIcon(); audio(); }; const sndIcon = () => { $('bSnd').setAttribute('aria-pressed', opt.sound); $('snd').setAttribute('d', opt.sound ? 'M16 9q3 3 0 6M18.5 6.5q5.5 5.5 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'); };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
-guideText(); sndIcon(); menu(); viewUI(); openLeague(); if (opt.nick || pend.length) connect();   // being online early lets waiting results be saved
+guideText(); sndIcon(); menu(); viewUI(); openLeague(); connect();   // being online early lets waiting results be saved
 }
