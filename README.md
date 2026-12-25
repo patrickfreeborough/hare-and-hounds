@@ -22,3 +22,7 @@ Free Render servers forget everything when they sleep. Phones keep a copy of the
 ## Run it on a computer
 
 `npm install`, then `npm start`, then open http://localhost:3000
+
+## Accounts
+
+Everyone registers with a username and password. Passwords are stored only as salted scrypt hashes. Accounts, sign-ins and the league live in the Postgres database named in `DATABASE_URL`. Set `OWNER_PIN` on the web service, then open the site once with `?owner=YOUR_PIN` to see the member list, reset passwords and remove players.
