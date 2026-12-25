@@ -50,14 +50,6 @@ button{cursor:pointer;border:0;background:none}
 .pl2.busy{background:#fbeccb;cursor:default}.pl2.busy .dot{background:#d98a00;box-shadow:0 0 0 4px #d98a0033}
 .pl2.off{background:#0000000a;color:#6b5f58;cursor:default;min-height:48px}.pl2.off .dot{background:#a79c94;box-shadow:none}.pl2.off b{font-weight:600}
 .pl2.asked{box-shadow:inset 0 0 0 3px #d98a00}.pl2.asked .go{background:#4b1220}
-#auth{display:none;background:#fffaf0;border-radius:12px;box-shadow:inset 0 0 0 2px #4b122033;padding:14px;gap:8px}#menu.out #auth{display:grid}
-#menu.out #folk,#menu.out #auth~*:not(#auth){display:none!important}
-#auth label{font-weight:600;margin-bottom:-4px}#auth input{height:48px;font-size:16px;border-radius:8px;border:2px solid #4b122055;background:#fff;color:#2e0a13;padding:0 12px;width:100%}
-.pw{position:relative}.pw input{padding-right:72px!important}.pw button{position:absolute;right:2px;top:2px;height:44px;padding:0 14px;font-weight:600;color:#4b1220;text-decoration:underline;text-underline-offset:3px}
-#menu #aErr{margin:0;color:#a3121c;font-weight:600}#aErr:empty{display:none}#menu #aHint{margin:0;font-weight:400;font-size:15px;line-height:1.4}
-#folk .me2{grid-template-columns:auto minmax(0,1fr) auto}#folk .me2 input{border:0;background:none;padding:0;font-weight:700;font-size:18px;height:40px;pointer-events:none;text-overflow:ellipsis}#bAcc{min-height:44px;padding:0 6px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
-#mem{list-style:none;padding:0}#mem li{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #f6e7c833;margin:0}#mem span{flex:1 1 100%}#mem b{display:block;font-size:17px}#mem small{font-size:14px}#mem button{min-height:40px;padding:0 12px;border-radius:6px;box-shadow:inset 0 0 0 1.5px #f6e7c880;font-weight:600;font-size:15px}
-#pMsg,#memMsg{font-weight:600;user-select:text;-webkit-user-select:text}#dAcc form{display:block}
 #more{min-height:44px;font-weight:600;text-decoration:underline;text-underline-offset:4px}
 #menu .ev{margin:-6px 0 0;text-align:center;font-weight:600;font-size:17px}
 #menu .big{background:var(--claret);color:var(--cream)}#menu .big.alt{background:none;color:var(--claret);box-shadow:inset 0 0 0 2px var(--claret)}#menu :focus-visible{outline-color:#1f5a3c}
@@ -102,11 +94,7 @@ button{cursor:pointer;border:0;background:none}
 <path d="M142 48C148 30 156 20 170 17C184 14 196 21 208 25C215 28 215 35 208 37C198 40 188 40 180 43C172 51 164 58 156 61Z" fill="#a9622c"/><path d="M190 20C197 22 204 24 208 25C215 28 215 35 208 37C200 39 193 40 186 41C190 34 187 27 190 20Z" fill="#fbf3e2"/>
 <path d="M166 19C153 21 141 29 136 40C142 48 156 44 167 35C174 29 173 20 166 19Z" fill="#6b3414"/><circle cx="182" cy="25" r="2.600" fill="#160b07"/><ellipse cx="211" cy="28.500" rx="3.600" ry="3" fill="#160b07"/><path d="M194 35.500Q202 37 208 33" stroke="#7a4a38" stroke-width="1.500" fill="none"/></g></g></g></svg>
 <h1>Hare &amp; Hounds</h1><p class="ev">East Bergholt</p>
-<form id="auth" novalidate><div class="seg two" id="aTabs" role="group" aria-label="Account"><button type="button" data-a="register">Create account</button><button type="button" data-a="login">Sign in</button></div>
-<label for="aName">Username</label><input id="aName" maxlength="16" autocomplete="username" autocapitalize="words" spellcheck="false">
-<label for="aPass">Password</label><div class="pw"><input id="aPass" type="password" maxlength="100"><button type="button" id="aShow">Show</button></div>
-<p id="aErr" role="alert"></p><button class="big" id="aGo">Create account</button><p id="aHint"></p></form>
-<section id="folk"><div class="nm me2"><span>Signed in as</span><input id="nick" readonly tabindex="-1" aria-label="Your username"><button id="bAcc">Account</button></div>
+<section id="folk"><div class="nm"><label for="nick">Your name</label><input id="nick" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="So friends can see you"></div>
 <div class="hd"><h2>Players</h2><span id="tally"></span></div>
 <p id="netWait" role="status" hidden></p><p id="netMsg" role="status">Connecting…</p><div id="tables"></div><button id="more" hidden></button></section>
 <button class="big alt" id="bInv">Send a friend the link</button>
@@ -186,12 +174,9 @@ dialog input{width:100%;min-height:46px;font-size:16px;border-radius:8px;border:
 dialog .seg{box-shadow:inset 0 0 0 2px #f6e7c866}#lgF{margin-bottom:12px}#lgT .cpu td:nth-child(2){font-weight:400}#lgN{margin-top:16px}#lgN input{margin-bottom:0}
 #over .lg{font-weight:700}
 </style>
-<dialog id="dAcc"><h2 id="accN"></h2><h3>Change password</h3><form id="pForm"><label for="pOld">Current password</label><input id="pOld" type="password" autocomplete="current-password" maxlength="100"><label for="pNew">New password</label><input id="pNew" type="password" autocomplete="new-password" maxlength="100"><p id="pMsg" role="status"></p><button class="big" id="pGo">Change password</button></form>
-<div id="own" hidden><h3>Registered players</h3><p id="memMsg" role="status"></p><ul id="mem"></ul></div>
-<button class="big alt" id="bOut">Sign out</button><button class="big alt" data-x>Close</button></dialog>
 <dialog id="dAsk"><h2 id="askT"></h2><p id="askR"></p><button class="big" id="askY">Play</button><button class="big alt" id="askN">Not now</button></dialog>
 <dialog id="dLeague"><h2>League table</h2><div class="seg" id="lgF" role="group" aria-label="Which frames"><button data-f="all">All</button><button data-f="pals">Friends</button><button data-f="cpu">Computer</button></div><p id="lgMsg" role="status"></p><table id="lgT" hidden><thead><tr><th></th><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Win %</th></tr></thead><tbody></tbody></table>
-<div id="lgN" hidden><label for="lgNick">Your name in the league</label><input id="lgNick" maxlength="16" autocomplete="off" placeholder="So friends know who you are"></div>
+<div id="lgN"><label for="lgNick">Your name in the league</label><input id="lgNick" maxlength="16" autocomplete="off" placeholder="So friends know who you are"></div>
 <div id="lgRW" hidden><h3>Latest frames</h3><ul id="lgR"></ul></div>
 <button class="big" data-x>Close</button><button class="big alt" id="bSeason" hidden>Start a new season</button></dialog>
 <dialog id="dRules"><h2>Rules and controls</h2>
@@ -208,5 +193,5 @@ dialog .seg{box-shadow:inset 0 0 0 2px #f6e7c866}#lgF{margin-bottom:12px}#lgT .c
 <h3>The black</h3><ul><li>Pot it in a separate shot, after all your colour has gone. Potting it with your last ball loses the frame.</li><li>Potting it early, or fouling as you pot it, loses the frame.</li><li>If it goes in on the break, it goes back on its spot. You carry on only if you potted another ball too.</li></ul></div>
 <button class="big" data-x>Close</button></dialog>
 <dialog id="dMenu"><h2>Game menu</h2><button class="big" data-x>Carry on playing</button><button class="big alt" id="bGuide">Aiming lines: on</button><button class="big alt" id="bView2"></button><button class="big alt" id="bRules2">Rules and controls</button><button class="big alt" id="bCon">Concede this frame</button><button class="big alt" id="bLeave">Leave the table</button></dialog>
-<script src="net.js"></script><script src="engine.js"></script><script src="view3d.js"></script><script src="game.js"></script><script src="account.js"></script>
+<script src="net.js"></script><script src="engine.js"></script><script src="view3d.js"></script><script src="game.js"></script>
 </body></html>

@@ -1,10 +1,4 @@
-# Render reads this file: the game's web service, and the small database that keeps accounts and the league.
-databases:
-  - name: hare-and-hounds-db
-    plan: free
-    region: frankfurt
-    ipAllowList: []          # only the game itself can reach it
-
+# Render reads this file to set the game up. The value below is asked for once, when you first deploy.
 services:
   - type: web
     name: hare-and-hounds
@@ -15,7 +9,5 @@ services:
     startCommand: npm start
     healthCheckPath: /health
     envVars:
-      - key: DATABASE_URL
-        fromDatabase:
-          name: hare-and-hounds-db
-          property: connectionString
+      - key: OWNER_PIN      # lets you start a new league season
+        sync: false

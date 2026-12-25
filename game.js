@@ -256,7 +256,7 @@ function pull() { const p = peers().filter(p => p.presence.id === net.opp && p.p
   const m = p.presence.last; if (m && okState(m.to) && m.to.n > S.n) { publish(m); if (m.from && m.from.n === S.n && okState(m.from) && okShot(m.shot)) { S = m.from; const l = m.to; play(m.shot, l); } else { S = m.to; ready(); } return; }
   const a = p.presence.aim; if (a && a.n === S.n && phase === 'aim' && !mine() && [a.a, a.x, a.y, a.p].every(Number.isFinite)) { ang = a.a; cue = [a.x, a.y]; power = Math.max(0, Math.min(1, a.p)); } }
 let rowKey = '', showAll = false; const rowEls = new Map();
-const everyone = () => { const seen = {}; for (const p of peers()) { if (p.isMe) continue; const o = seen[p.by]; if (!o || (p.presence.on||0) > (o.presence.on||0) || (p.updatedAt||0) > (o.updatedAt||0)) seen[p.by] = p; } return Object.values(seen); };
+const everyone = () => { const seen = {}; for (const p of peers()) { const o = seen[p.presence.id]; if (!o || (p.updatedAt||0) > (o.updatedAt||0)) seen[p.presence.id] = p; } return Object.values(seen); };
 const ago = t => { const m = Math.round((Date.now()-t)/60000); return m < 2 ? 'Just left' : m < 60 ? 'Here '+m+' min ago' : m < 1440 ? 'Here '+Math.round(m/60)+(m < 90 ? ' hour ago' : ' hours ago') : 'Here '+Math.round(m/1440)+(m < 2160 ? ' day ago' : ' days ago'); };
 const book = () => window.HARE_FOLK ? window.HARE_FOLK() : [];   // everyone the server remembers: [id, name, last seen]
 // The main page's player list. Rows are kept and updated in place, so a button never vanishes under someone's finger.
