@@ -1,6 +1,6 @@
 {
 const E = Engine, $ = i => document.getElementById(i), { W, L, R0, R1 } = E;
-const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem('hare.'+k)); return v === null ? d : v; } catch { return d; } }, set(k, v) { try { localStorage.setItem('hare.'+k, JSON.stringify(v)); } catch {} } };
+const store = { get(k, d) { try { const v = JSON.parse(localStorage.getItem((window.HARE_NS || '')+'hare.'+k)); return v === null ? d : v; } catch { return d; } }, set(k, v) { try { localStorage.setItem((window.HARE_NS || '')+'hare.'+k, JSON.stringify(v)); } catch {} } };
 const opt = Object.assign({ level: 'medium', sound: true, guide: true, nick: '', rule: 'bb', view: 'top', eye: .42 }, store.get('opt', {}));
 const saveOpt = () => store.set('opt', opt);
 let pid = store.get('pid', ''); if (!pid) { pid = Math.random().toString(36).slice(2, 12); store.set('pid', pid); }

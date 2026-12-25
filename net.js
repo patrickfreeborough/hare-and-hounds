@@ -1,7 +1,10 @@
 // Connects the game to its own server. It offers the three things the game asks for: room (who is here), db (the league) and user (who I am).
 (function () {
 'use strict';
-const get = k => { try { return localStorage.getItem('hh.' + k) || ''; } catch { return ''; } }, put = (k, v) => { try { v ? localStorage.setItem('hh.' + k, v) : localStorage.removeItem('hh.' + k); } catch {} };
+// Add ?second=1 to the address to play as a second person in another tab of the same browser, for trying things out.
+let two = false; try { if (new URLSearchParams(location.search).get('second')) sessionStorage.setItem('hh.second', '1'); two = !!sessionStorage.getItem('hh.second'); } catch {}
+const NS = window.HARE_NS = two ? 'second.' : '';
+const get = k => { try { return localStorage.getItem(NS + 'hh.' + k) || ''; } catch { return ''; } }, put = (k, v) => { try { v ? localStorage.setItem(NS + 'hh.' + k, v) : localStorage.removeItem(NS + 'hh.' + k); } catch {} };
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 let key = get('key'); if (!/^[a-f0-9]{32}$/.test(key)) { key = hex(16); put('key', key); }   // this phone's private pass: the server only ever shows others an id made from it
 const url = new URL(location.href), q = url.searchParams; let changed = false; for (const [a, b] of [['code', 'code'], ['owner', 'pin']]) if (q.get(a)) { put(b, q.get(a).trim()); q.delete(a); changed = true; } if (changed) history.replaceState(null, '', url.pathname + (q.size ? '?' + q : ''));
