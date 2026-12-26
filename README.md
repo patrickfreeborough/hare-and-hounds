@@ -25,4 +25,4 @@ Free Render servers forget everything when they sleep. Phones keep a copy of the
 
 ## Sounds
 
-`banter.mp3` holds the crowd noises and comments. The voices are computer generated with Piper, using the en_GB VCTK voice (CC BY 4.0, University of Edinburgh) and the en_GB northern_english_male voice (OpenSLR 83, CC BY-SA 4.0). The file is shared under CC BY-SA 4.0.
+`music.mp3` is an original tune made for this game. `banter.mp3` holds the crowd noises and comments. The voices are computer generated with Piper, using the en_GB VCTK voice (CC BY 4.0, University of Edinburgh) and the en_GB northern_english_male voice (OpenSLR 83, CC BY-SA 4.0). The file is shared under CC BY-SA 4.0.

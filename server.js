@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 3000, PIN = (process.env.OWNER_PIN || '').trim(
 /* ---------- files: only the ones listed here are ever served ---------- */
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', mp3: 'audio/mpeg', json: 'application/manifest+json' };
 const files = {};
-for (const f of ['index.html', 'engine.js', 'game.js', 'view3d.js', 'net.js', 'three.min.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'banter.mp3']) {
+for (const f of ['index.html', 'engine.js', 'game.js', 'view3d.js', 'net.js', 'three.min.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'banter.mp3', 'music.mp3']) {
   const body = fs.readFileSync(path.join(__dirname, f)); files['/' + f] = { body, gz: /\.(png|mp3)$/.test(f) ? null : zlib.gzipSync(body), type: TYPES[f.split('.').pop()], tag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' };
 }
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'";
