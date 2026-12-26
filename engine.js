@@ -245,6 +245,9 @@ function judge(s, shot, to) {
   if (!pots.length && first > 0) { const v = Math.sqrt(shot.vx*shot.vx+shot.vy*shot.vy), o = opts.find(o => o.i === first && o.ease > .66 && (o.ux*shot.vx+o.uy*shot.vy)/v > .985); if (o && v > .5) return { k: 'bad', t: (tAfter || tHit+.5)+.5 }; }   // missed a sitter
   return null;
 }
-const api = { judge, W, L, R0, R1, CC, RJ, CM, RM, BAULK, SPOT, POCKETS, DT, type, rad, rnd, load, strike, step, rack, fresh, left, isOn, clear, snookered, freeSpot, resolve, concede, options, think };
+// Is the white almost touching (within 2 cm of) the ball this shot is played straight into?
+function tight(s, sh) { const v = Math.sqrt(sh.vx*sh.vx+sh.vy*sh.vy), ux = sh.vx/v, uy = sh.vy/v, D = R0+R1; let best = 1e9;
+  for (let i = 1; i < s.b.length; i++) { const b = s.b[i]; if (!b) continue; const dx = b[0]-sh.cx, dy = b[1]-sh.cy, along = dx*ux+dy*uy, off = dx*uy-dy*ux; if (along <= 0 || off*off >= D*D) continue; best = Math.min(best, Math.sqrt(dx*dx+dy*dy)-D); } return best < .02; }
+const api = { tight, judge, W, L, R0, R1, CC, RJ, CM, RM, BAULK, SPOT, POCKETS, DT, type, rad, rnd, load, strike, step, rack, fresh, left, isOn, clear, snookered, freeSpot, resolve, concede, options, think };
 if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof self !== 'undefined' ? self : this);
