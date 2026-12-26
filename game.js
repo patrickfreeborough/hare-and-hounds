@@ -17,11 +17,22 @@ const canPlay = () => S && phase === 'aim' && mine();
 /* ---------- sound ---------- */
 let ac = null, noiseBuf;
 function audio() { if (ac || !opt.sound) { ac && ac.state === 'suspended' && ac.resume(); return; }
-  try { ac = new (window.AudioContext || webkitAudioContext)(); noiseBuf = ac.createBuffer(1, ac.sampleRate*.2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2-1; } catch {} }
+  try { ac = new (window.AudioContext || webkitAudioContext)(); noiseBuf = ac.createBuffer(1, ac.sampleRate*.2, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random()*2-1; loadBanter(); } catch {} }
 function blip(f, dur, vol, noise, lp) { if (!ac || !opt.sound || vol < .004) return; const t = ac.currentTime, g = ac.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t+dur); g.connect(ac.destination);
   if (f) { const o = ac.createOscillator(); o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f*.7, t+dur); o.connect(g); o.start(t); o.stop(t+dur); }
   if (noise) { const n = ac.createBufferSource(), q = ac.createBiquadFilter(); n.buffer = noiseBuf; q.type = 'lowpass'; q.frequency.value = lp; n.connect(q); q.connect(g); n.start(t); n.stop(t+dur); } }
 const snd = { hit: v => { v = Math.min(1, v/3); blip(2100+Math.random()*250, .045, .3*v, 0); blip(0, .02, .3*v, 1, 6000); }, wall: v => blip(110, .1, .22*Math.min(1, v/3), 1, 420), pot: () => { blip(150, .16, .3, 1, 500); setTimeout(() => blip(95, .22, .2, 1, 300), 120); }, cue: v => { blip(700, .04, .12+.12*v, 1, 2500); } };
+/* pub banter: crowd noises at the end of a frame, and a comment on very good or very bad shots. One sound file; each clip is [start, length] in seconds */
+const CLIPS = {"win":[[0.25,3.9],[4.4,3.9],[8.55,3.9]],"lose":[[12.7,3.0],[15.95,3.0],[19.2,3.0]],"good":[[45.378,1.376],[47.003,1.551],[48.804,2.55],[51.604,2.356],[54.21,0.682],[55.142,0.709],[56.101,0.839],[57.19,1.02],[58.459,1.473],[60.182,1.484],[61.916,0.88],[63.046,1.403],[64.699,1.081],[66.03,1.174]],"bad":[[22.45,1.111],[23.811,1.641],[25.702,0.732],[26.684,0.826],[27.76,1.232],[29.242,1.089],[30.582,1.309],[32.141,1.464],[33.854,1.51],[35.614,1.751],[37.615,1.457],[39.322,1.619],[41.191,1.517],[42.958,2.169]]};
+let banter = null, talking = null, lastClip = '', sayT = 0, cheered = -1;
+function loadBanter() { if (banter || !ac || !opt.sound || opt.banter === false) return; banter = 'wait'; fetch('banter.mp3').then(r => { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(b => banter = b).catch(() => banter = null); }
+function hush() { clearTimeout(sayT); if (talking) { try { talking.stop(); } catch {} talking = null; } }
+function shout(kind, seed) { if (!ac || !opt.sound || opt.banter === false) return; if (!banter || banter === 'wait') { loadBanter(); return; }
+  const l = CLIPS[kind]; let i = Math.floor((seed === undefined ? Math.random() : seed)*l.length) % l.length; if (kind+i === lastClip) i = (i+1) % l.length; lastClip = kind+i; hush();
+  const n = ac.createBufferSource(), g = ac.createGain(); n.buffer = banter; g.gain.value = .95; n.connect(g); g.connect(ac.destination); n.start(0, l[i][0]-.05, l[i][1]+.12); talking = n; n.onended = () => { if (talking === n) talking = null; }; }
+// both phones work out the same comment, because it comes from where the balls finish
+const seedOf = to => { let h = 7; for (const b of to.b) if (b) h = (h*31+Math.round(b[0]*1e5)*7+Math.round(b[1]*1e5)) % 1000003; return (h*7919 % 10007)/10007; };
+function comment(from, sh, to) { clearTimeout(sayT); const j = E.judge(from, sh, to), id = runId; if (j) sayT = setTimeout(() => { if (id === runId || phase !== 'run') shout(j.k, seedOf(to)); }, 140+j.t*1000); }
 let lastHit = 0;
 function onEvent(k, a, b, v) { const n = performance.now(); if (k === 'hit') { if (n-lastHit > 14) { lastHit = n; snd.hit(v); } } else if (k === 'wall') snd.wall(v); else { snd.pot(); drops.push({ i: a.i, x: a.x, y: a.y, p: E.POCKETS[a.pk], t: n }); } }
 
@@ -146,7 +157,7 @@ bind3($('c3')); $('bView').onclick = $('bView2').onclick = () => { setView(opt.v
 /* ---------- game flow ---------- */
 const WHY = { inoff: 'in-off', miss: 'missed everything', wrong: 'hit the wrong ball first', theirs: "only potted the other colour", cushion: 'no pot and no cushion', break: 'weak break' };
 const COL = ['', 'reds', 'yellows'];
-function begin(m, s, nm) { mode = m; if (m !== 'net') { if (net.open || net.want) quitTable(); pres({ solo: m === 'ai' ? 1 : 2 }); } else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
+function begin(m, s, nm) { hush(); cheered = s.n; mode = m; if (m !== 'net') { if (net.open || net.want) quitTable(); pres({ solo: m === 'ai' ? 1 : 2 }); } else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
 function ready() { runId++; cue = S.b[0].slice(); power = 0; spin = [0, 0]; showSpin(); const t = target(); ang = Math.atan2(t[1]-cue[1], t[0]-cue[0]); if (wide === false && !S.broke) ang = -Math.PI/2; phase = S.won >= 0 ? 'over' : 'aim'; hud(); save(); setPow(0);
   if (S.won >= 0) return finish(); $('over').hidden = true;
   if (mode === 'ai' && S.turn === 1) computer(); }
@@ -159,10 +170,10 @@ async function computer() { const id = runId; phase = 'think'; hud(); const t0 =
   if (id === runId) play(sh); }
 const VMAX = 8.8, toV = p => .15+Math.pow(p, 1.9)*(VMAX-.15), toPow = v => Math.min(1, Math.pow(Math.max(0, v-.15)/(VMAX-.15), 1/1.9));
 function play(sh, to) { const from = S; to = to || E.resolve(S, sh); if (mode === 'net' && mine()) publish({ from, shot: sh, to });
-  shotMine = mode === 'pass' || mine(); pending = to; cue = [sh.cx, sh.cy]; ang = Math.atan2(sh.vy, sh.vx); const b = S.b.slice(); b[0] = cue; balls = E.load(b); E.strike(balls[0], sh); acc = 0; drops = []; power = 0; anim.strike = performance.now()+140; phase = 'run'; snd.cue(toPow(Math.hypot(sh.vx, sh.vy))); $('spinP').hidden = true; hud(); if (mode !== 'net') store.set('save', { mode, S: to, names, cpu, mid }); }
+  shotMine = mode === 'pass' || mine(); pending = to; cue = [sh.cx, sh.cy]; ang = Math.atan2(sh.vy, sh.vx); const b = S.b.slice(); b[0] = cue; balls = E.load(b); E.strike(balls[0], sh); acc = 0; drops = []; power = 0; anim.strike = performance.now()+140; phase = 'run'; snd.cue(toPow(Math.hypot(sh.vx, sh.vy))); comment(from, sh, to); $('spinP').hidden = true; hud(); if (mode !== 'net') store.set('save', { mode, S: to, names, cpu, mid }); }
 function shoot() { if (!canPlay() || power < .03) { setPow(0); return; } const v = toV(power); play({ cx: cue[0], cy: cue[1], vx: Math.cos(ang)*v, vy: Math.sin(ang)*v, side: spin[0], top: spin[1] }); setPow(0); }
 function settle() { S = pending; pending = null; ready(); if (mode === 'net') pull(); }
-function finish() { if (mode === 'net' || (mode === 'ai' && mid)) record(); const w = S.won, you = mode === 'pass' ? -1 : mode === 'ai' ? 0 : net.seat, o = $('over'); o.hidden = false;
+function finish() { if (mode === 'net' || (mode === 'ai' && mid)) record(); const w = S.won, you = mode === 'pass' ? -1 : mode === 'ai' ? 0 : net.seat, o = $('over'); o.hidden = false; if (cheered !== S.n) { cheered = S.n; shout(you < 0 || w === you ? 'win' : 'lose'); }
   o.querySelector('h2').textContent = w === you ? 'You win the frame' : names[w]+(names[w] === 'You' ? ' win' : ' wins')+' the frame';
   const who = w => w === you ? 'You' : names[w];
   o.querySelector('p').textContent = { win: who(w)+' cleared up and potted the black.', blackearly: who(1-w)+' potted the black too early.', blackfoul: who(1-w)+' fouled while potting the black.', concede: who(1-w)+' conceded.' }[S.why] || ''; overLine(); if (owed && mode !== 'net') { toast('Joining '+owed.nm+' in a moment\u2026'); clearTimeout(dueT); dueT = setTimeout(due, 5000); } }
@@ -180,7 +191,7 @@ function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggl
     if (mode === 'net' && !net.oppPeer) t = names[1-net.seat]+(peers().some(p => p.presence.id === net.opp) ? ' has left the table.' : ' has dropped out. Waiting for them to come back…'); }
   s.textContent = t; s.classList.toggle('foul', foul && phase !== 'run' && S.won < 0); }
 function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
-function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); due(); }
+function leave() { hush(); runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); due(); }
 
 /* ---------- controls ---------- */
 let drag = null;
@@ -358,6 +369,7 @@ $('bPass').onclick = () => { audio(); begin('pass', E.fresh(0, 0, 0, opt.rule), 
 $('bResume').onclick = () => { audio(); const r = resumable(); if (!r) return menu(); if (r.n) resumeNet(r.n); else { cpu = LV.includes(r.s.cpu) ? r.s.cpu : opt.level; mid = /^[a-z0-9]{4,12}$/.test(r.s.mid) ? r.s.mid : r.s.S.won < 0 ? newId() : ''; begin(r.s.mode === 'pass' ? 'pass' : 'ai', r.s.S, r.s.names); } };
 $('bRules').onclick = $('bRules2').onclick = () => { $('dMenu').close(); rTab(mode ? S.rule || 'bb' : opt.rule); $('dRules').showModal(); };
 $('bMenu').onclick = () => { $('bCon').hidden = S.won >= 0; $('dMenu').showModal(); };
+const banterText = () => $('bBant').textContent = 'Pub banter: '+(opt.banter === false ? 'off' : 'on'); $('bBant').onclick = () => { opt.banter = opt.banter === false; saveOpt(); banterText(); audio(); if (opt.banter) shout('good'); else hush(); }; banterText();
 $('bGuide').onclick = () => { opt.guide = !opt.guide; saveOpt(); guideText(); }; const guideText = () => $('bGuide').textContent = 'Aiming lines: '+(opt.guide ? 'on' : 'off');
 $('bCon').onclick = () => { if (phase === 'run' || (mode === 'net' && !mine())) { $('dMenu').close(); $('say').textContent = 'You can concede on your own turn.'; return; } $('dMenu').close(); const to = E.concede(S, mode === 'pass' ? S.turn : mode === 'ai' ? 0 : net.seat); if (mode === 'net') publish({ from: null, shot: null, to }); S = to; ready(); };
 $('bLeave').onclick = $('bQuit').onclick = () => { $('dMenu').close(); leave(); };

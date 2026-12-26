@@ -228,6 +228,23 @@ async function think(s, level, pause) {
   const a = gauss()*V.noise, f = 1+gauss()*V.pow;
   return { cx, cy, vx: (pick.vx-pick.vy*a)*f, vy: (pick.vy+pick.vx*a)*f, side: pick.side, top: pick.top };
 }
-const api = { W, L, R0, R1, CC, RJ, CM, RM, BAULK, SPOT, POCKETS, DT, type, rad, rnd, load, strike, step, rack, fresh, left, isOn, clear, snookered, freeSpot, resolve, concede, options, think };
+// Was that shot worth a comment? Replays it quietly and returns { k: 'good' | 'bad', t: seconds after the strike }, or null.
+function judge(s, shot, to) {
+  if (to.why === 'concede' || to.won >= 0) return null;
+  const from = Object.assign({}, s, { b: s.b.slice() }); from.b[0] = [shot.cx, shot.cy]; const bs = load(from.b), pots = []; let first = -1, tHit = 0, tWall = 0, tAfter = 0, n = 0; strike(bs[0], shot);
+  while (n < 40000 && step(bs, (k, a, b) => { const t = n*DT; if (k === 'hit') { if (first < 0 && a.i === 0) { first = b.i; tHit = t; } } else if (k === 'pot') pots.push({ i: a.i, p: a.pk, t }); else { if (first < 0 && !tWall) tWall = t; if (a.i === first && !tAfter) tAfter = t; } })) n++;
+  const white = pots.find(q => q.i === 0), g = s.g[s.turn], own = pots.filter(q => q.i && q.i !== 15 && (!g || type(q.i) === g)), end = own.length ? own[own.length-1].t : 0;
+  if (white) return { k: 'bad', t: white.t+.5 };
+  if (to.why === 'miss') return { k: 'bad', t: (tWall || n*DT)+.5 };
+  if (!s.broke) return own.length > 1 ? { k: 'good', t: end+.6 } : null;
+  if (to.why === 'wrong') return { k: 'bad', t: tHit+.7 };
+  if (to.why === 'theirs') return { k: 'bad', t: pots[0].t+.6 };
+  const opts = options(from, s.turn);
+  if (own.length && to.turn === s.turn) { if (own.length > 1) return { k: 'good', t: end+.5 };
+    const q = own[0], o = opts.find(o => o.i === q.i && o.p === q.p); return !o || o.ease < .36 ? { k: 'good', t: q.t+.4 } : null; }   // a double, plant, long one or thin cut
+  if (!pots.length && first > 0) { const v = Math.sqrt(shot.vx*shot.vx+shot.vy*shot.vy), o = opts.find(o => o.i === first && o.ease > .66 && (o.ux*shot.vx+o.uy*shot.vy)/v > .985); if (o && v > .5) return { k: 'bad', t: (tAfter || tHit+.5)+.5 }; }   // missed a sitter
+  return null;
+}
+const api = { judge, W, L, R0, R1, CC, RJ, CM, RM, BAULK, SPOT, POCKETS, DT, type, rad, rnd, load, strike, step, rack, fresh, left, isOn, clear, snookered, freeSpot, resolve, concede, options, think };
 if (typeof module !== 'undefined') module.exports = api; else root.Engine = api;
 })(typeof self !== 'undefined' ? self : this);
