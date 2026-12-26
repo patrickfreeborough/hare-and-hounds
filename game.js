@@ -9,7 +9,7 @@ let pid = store.get('pid', ''); if (!pid) { pid = Math.random().toString(36).sli
 let mode = '', S = null, names = ['You', 'Computer'], phase = 'idle';   // aim | run | think | over
 let cpu = opt.level, mid = '';   // computer level and league match id for the game in progress
 let ang = -Math.PI/2, power = 0, spin = [0, 0], cue = [0, 0], balls = [], pending = null, runId = 0, anim = { pull: 0, strike: 0 }, drops = [];
-const net = { room: null, t: '', seat: 0, opp: '', oppPeer: null, oppU: '', inv: '', invName: '', since: 0, open: false, want: '', last: null };
+const net = { room: null, t: '', seat: 0, opp: '', oppPeer: null, oppU: '', inv: '', invName: '', since: 0, open: false, want: '', last: null, endN: 0, endAt: 0, again: 0 };
 const NOCHAT = () => ({ log: [], out: [], ci: 0, seen: 0, unread: 0 }); let talk = NOCHAT();
 const mine = () => mode === 'pass' || (mode === 'ai' ? S.turn === 0 : S.turn === net.seat);
 const canPlay = () => S && phase === 'aim' && mine();
@@ -159,7 +159,7 @@ const WHY = { inoff: 'in-off', miss: 'missed everything', wrong: 'hit the wrong 
 const COL = ['', 'reds', 'yellows'];
 function begin(m, s, nm) { hush(); cheered = s.n; mode = m; if (m !== 'net') { if (net.open || net.want) quitTable(); pres({ solo: m === 'ai' ? 1 : 2 }); } else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
 function ready() { runId++; cue = S.b[0].slice(); power = 0; spin = [0, 0]; showSpin(); const t = target(); ang = Math.atan2(t[1]-cue[1], t[0]-cue[0]); if (wide === false && !S.broke) ang = -Math.PI/2; phase = S.won >= 0 ? 'over' : 'aim'; hud(); save(); setPow(0);
-  if (S.won >= 0) return finish(); $('over').hidden = true;
+  if (S.won >= 0) return finish(); $('over').hidden = true; if (mode === 'net' && !S.broke && $('dLeague').open) $('dLeague').close();
   if (mode === 'ai' && S.turn === 1) computer(); }
 const good = i => { const g = S.g[S.turn], t = E.type(i); return g ? (E.left(S, g) ? t === g : t === 3) : t !== 3; };   // a ball worth potting
 function target() { let d = 9, r = [W/2, L/4]; for (let i = 1; i < 16; i++) if (S.b[i] && good(i)) { const q = Math.hypot(S.b[i][0]-S.b[0][0], S.b[i][1]-S.b[0][1]); if (q < d) { d = q; r = S.b[i]; } } return S.broke ? r : [W/2, L/4]; }
@@ -176,7 +176,21 @@ function settle() { S = pending; pending = null; ready(); if (mode === 'net') pu
 function finish() { if (mode === 'net' || (mode === 'ai' && mid)) record(); const w = S.won, you = mode === 'pass' ? -1 : mode === 'ai' ? 0 : net.seat, o = $('over'); o.hidden = false; if (cheered !== S.n) { cheered = S.n; shout(you < 0 || w === you ? 'win' : 'lose'); }
   o.querySelector('h2').textContent = w === you ? 'You win the frame' : names[w]+(names[w] === 'You' ? ' win' : ' wins')+' the frame';
   const who = w => w === you ? 'You' : names[w];
-  o.querySelector('p').textContent = { win: who(w)+' cleared up and potted the black.', blackearly: who(1-w)+' potted the black too early.', blackfoul: who(1-w)+' fouled while potting the black.', concede: who(1-w)+' conceded.' }[S.why] || ''; overLine(); if (owed && mode !== 'net') { toast('Joining '+owed.nm+' in a moment\u2026'); clearTimeout(dueT); dueT = setTimeout(due, 5000); } }
+  o.querySelector('p').textContent = { win: who(w)+' cleared up and potted the black.', blackearly: who(1-w)+' potted the black too early.', blackfoul: who(1-w)+' fouled while potting the black.', concede: who(1-w)+' conceded.' }[S.why] || ''; overLine(); $('ovC').hidden = $('ovA').hidden = mode !== 'net'; $('bNext').hidden = $('bNext').disabled = false; $('bNext').textContent = mode === 'net' ? 'Play again' : 'Next frame';
+  if (mode === 'net') { if (net.endN !== S.n) Object.assign(net, { endN: S.n, endAt: Date.now()+REST, again: 0, asked: false, leftAt: 0 }); save(); rest(); } if (owed && mode !== 'net') { toast('Joining '+owed.nm+' in a moment\u2026'); clearTimeout(dueT); dueT = setTimeout(due, 5000); } }
+// After an online frame: 30 seconds to agree on another. Both must say yes, or both go back to the main menu. Seat 0 racks up, so there is only ever one new frame.
+const REST = 30000;
+function rest() { if (mode !== 'net' || phase !== 'over' || !S || S.won < 0) return; const nm = names[1-net.seat], p = net.oppPeer, on = find(net.opp), yes = net.again === S.n, theirs = !!p && p.presence.again === S.n, up = !net.room.connected || net.room.connected(), left = up && !!on && on.presence.t !== net.t;
+  if (yes && theirs && net.seat === 0) return nextFrame();
+  net.leftAt = left ? net.leftAt || Date.now() : 0;   // they may only be reloading, so give them a few seconds
+  const ms = (left ? Math.min(net.endAt, net.leftAt+5000) : net.endAt)-Date.now(), set = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+  if (ms <= (yes && !left ? -4000 : 0)) { const t = left ? nm+' went back to the menu.' : yes ? nm+' didn\u2019t agree to another frame.' : theirs ? 'Time is up. '+nm+' wanted another frame.' : 'Match over.'; leave(); return notice(t); }   // someone who said yes waits a moment longer, in case the answer is on its way
+  if (theirs && !yes && !net.asked) { net.asked = true; blip(660, .18, .2, 0); }
+  set($('ovC'), 'Main menu in '+Math.max(0, Math.ceil(ms/1000))); $('ovC').classList.toggle('low', ms < 10000);
+  set($('ovA'), left ? nm+' has gone back to the menu.' : !up ? 'Reconnecting\u2026' : !on ? nm+' has dropped out.' : yes && theirs ? 'Racking up\u2026' : yes ? 'Waiting for '+nm+' to agree\u2026' : theirs ? nm+' wants to play again.' : 'You both need to agree to play again.');
+  $('bNext').hidden = left; $('bNext').disabled = yes; set($('bNext'), yes ? 'You\u2019re in' : 'Play again'); }
+setInterval(rest, 250);
+function again() { if (mode !== 'net') return nextFrame(); if (S.won < 0 || net.again === S.n || Date.now() > net.endAt) return; net.again = S.n; pres({ again: S.n }); rest(); }
 function nextFrame() { if (S.won < 0) return; const s = E.fresh(1-S.breaker, S.score, S.n+1, S.rule); if (mode === 'net') publish({ from: null, shot: null, to: s }); S = s; ready(); }
 function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggle('go', S.won < 0 && S.turn === p); e.firstChild.textContent = names[p]; const g = S.g[p], n = g ? E.left(S, g) : 0; e.lastChild.innerHTML = g ? n ? `<i class="c${g}"></i>`.repeat(n)+'<i></i>'.repeat(7-n) : '<i class="c3"></i>' : ''; }
   $('bChat').hidden = mode !== 'net'; $('score').textContent = S.score[0]+'–'+S.score[1]; $('side').classList.toggle('off', !canPlay());
@@ -190,7 +204,7 @@ function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggl
     if (phase === 'think') t = foul ? t : 'Computer is thinking…';
     if (mode === 'net' && !net.oppPeer) t = names[1-net.seat]+(peers().some(p => p.presence.id === net.opp) ? ' has left the table.' : ' has dropped out. Waiting for them to come back…'); }
   s.textContent = t; s.classList.toggle('foul', foul && phase !== 'run' && S.won < 0); }
-function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
+function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, endN: net.endN, endAt: net.endAt, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
 function leave() { hush(); runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); due(); }
 
 /* ---------- controls ---------- */
@@ -296,8 +310,8 @@ $('more').onclick = () => { showAll = !showAll; lobby(); }; setInterval(lobby, 2
 function nick() { const v = clean($('nick').value).slice(0, 16); if (!v) { say('Type your name first, so they know who is asking.'); $('nick').focus(); return false; } opt.nick = v; saveOpt(); pres({ id: pid, nm: v }); return true; }
 let nickT = 0; $('nick').addEventListener('input', () => { clearTimeout(nickT); nickT = setTimeout(() => { opt.nick = clean($('nick').value).slice(0, 16); saveOpt(); pres({ id: pid, nm: opt.nick || 'Friend' }); lobby(); }, 500); });
 $('nick').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('nick').blur(); } });
-function quitTable() { talk = NOCHAT(); chatShut(); Object.assign(net, { t: '', opp: '', oppPeer: null, oppU: '', inv: '', open: false, want: '', last: null }); pres({ inv: null, on: null, t: null, want: null, vs: null, last: null, aim: null, chat: null }); }
-async function resumeNet(v) { if (!await connect()) return; if (mode) return; Object.assign(net, { oppU: v.oppU || v.opp, t: v.t, seat: v.seat, opp: v.opp, last: v.last, open: false, want: '' }); talk = Object.assign(NOCHAT(), v.talk); pres({ on: 1, id: pid, nm: opt.nick, t: v.t, vs: v.opp, last: v.last, chat: talk.out }); const n = []; n[v.seat] = opt.nick || 'You'; n[1-v.seat] = v.name; begin('net', v.last.to, n); pull(); }
+function quitTable() { talk = NOCHAT(); chatShut(); Object.assign(net, { t: '', opp: '', oppPeer: null, oppU: '', inv: '', open: false, want: '', last: null, endN: 0, endAt: 0, again: 0 }); pres({ again: null, inv: null, on: null, t: null, want: null, vs: null, last: null, aim: null, chat: null }); }
+async function resumeNet(v) { if (!await connect()) return; if (mode) return; Object.assign(net, { oppU: v.oppU || v.opp, t: v.t, seat: v.seat, opp: v.opp, last: v.last, open: false, want: '', endN: v.endN || 0, endAt: v.endAt || 0, again: 0 }); talk = Object.assign(NOCHAT(), v.talk); pres({ on: 1, id: pid, nm: opt.nick, t: v.t, vs: v.opp, last: v.last, chat: talk.out }); const n = []; n[v.seat] = opt.nick || 'You'; n[1-v.seat] = v.name; begin('net', v.last.to, n); pull(); }
 
 /* ---------- chat: your last few messages sit in presence beside your move, so they arrive even after a brief drop ---------- */
 const clean = t => String(t).replace(/[\u0000-\u001f\u007f\u200b\u202a-\u202e\u2066-\u2069]+/g, ' ').trim().slice(0, 140);
@@ -360,7 +374,7 @@ const ruleUI = () => document.querySelectorAll('#rules button').forEach(b => b.s
 document.querySelectorAll('#rules button').forEach(b => b.onclick = () => { opt.rule = b.dataset.r; saveOpt(); ruleUI(); });
 const rTab = r => { document.querySelectorAll('#rTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.r === r)); $('rbb').hidden = r !== 'bb'; $('rint').hidden = r !== 'int'; };
 document.querySelectorAll('#rTabs button').forEach(b => b.onclick = () => rTab(b.dataset.r));
-function resumable() { const n = store.get('net', null), s = store.get('save', null); if (n && n.last && okState(n.last.to) && Date.now()-n.at < 6*36e5) return { n }; if (s && okState(s.S) && (s.S.n > 1)) return { s }; return null; }
+function resumable() { const n = store.get('net', null), s = store.get('save', null); if (n && n.last && okState(n.last.to) && Date.now()-n.at < 6*36e5 && !(n.last.to.won >= 0 && !(n.endAt > Date.now()+2000))) return { n }; if (s && okState(s.S) && (s.S.n > 1)) return { s }; return null; }
 function menu() { ruleUI(); document.querySelectorAll('#levels button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === opt.level)); const r = resumable(); $('bResume').hidden = !r; if (r) $('bResume').textContent = r.n ? 'Resume game with '+r.n.name : 'Resume last game'; }
 document.querySelectorAll('#levels button').forEach(b => b.onclick = () => { opt.level = b.dataset.l; saveOpt(); menu(); });
 const newId = () => Math.random().toString(36).slice(2, 12).padEnd(6, '0');
@@ -373,7 +387,7 @@ const banterText = () => $('bBant').textContent = 'Pub banter: '+(opt.banter ===
 $('bGuide').onclick = () => { opt.guide = !opt.guide; saveOpt(); guideText(); }; const guideText = () => $('bGuide').textContent = 'Aiming lines: '+(opt.guide ? 'on' : 'off');
 $('bCon').onclick = () => { if (phase === 'run' || (mode === 'net' && !mine())) { $('dMenu').close(); $('say').textContent = 'You can concede on your own turn.'; return; } $('dMenu').close(); const to = E.concede(S, mode === 'pass' ? S.turn : mode === 'ai' ? 0 : net.seat); if (mode === 'net') publish({ from: null, shot: null, to }); S = to; ready(); };
 $('bLeave').onclick = $('bQuit').onclick = () => { $('dMenu').close(); leave(); };
-$('bNext').onclick = nextFrame;
+$('bNext').onclick = again;
 $('bSnd').onclick = () => { opt.sound = !opt.sound; saveOpt(); sndIcon(); audio(); }; const sndIcon = () => { $('bSnd').setAttribute('aria-pressed', opt.sound); $('snd').setAttribute('d', opt.sound ? 'M16 9q3 3 0 6M18.5 6.5q5.5 5.5 0 11' : 'M16 9.5l5 5M21 9.5l-5 5'); };
 document.querySelectorAll('[data-x]').forEach(b => b.onclick = () => b.closest('dialog').close());
 guideText(); sndIcon(); $('nick').value = opt.nick; menu(); viewUI(); lobby(); openLeague(); connect().then(lobby);   // being online early lets waiting results be saved
