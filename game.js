@@ -140,27 +140,37 @@ requestAnimationFrame(frame);
 /* ---------- first-person view ---------- */
 let V3 = null, v3load = null, shotMine = false;
 const LIB = 'three.min.js';
-function draw3(now, dt) { if (!S) return; const still = phase !== 'run', B = still ? S.b.map((b, i) => b && (i ? b : cue)) : balls.map(b => b.on && [b.x, b.y]), me = canPlay(), showCue = phase === 'aim' || phase === 'think' || now < anim.strike;
+// looking round the table: 'orb' is where you are standing, or null for the usual view. The table's centre is the pivot
+let orb = null, wasMe = false; const fingers = new Map(); let twist = null;
+function setOrb(on) { if (on && !V3) return; const o = on ? orb || V3.orbit() : null; if (!!o !== !!orb) { orb = o; lookUI(); } }
+function lookUI() { const b = $('bLook'); b.hidden = opt.view !== 'fp'; b.classList.toggle('on', !!orb); b.setAttribute('aria-pressed', !!orb); b.lastElementChild.textContent = orb ? canPlay() ? 'Back to shot' : 'Reset view' : 'Look round'; }
+function draw3(now, dt) { if (!S) return; if (canPlay() !== wasMe) { wasMe = !wasMe; if (wasMe) { setOrb(false); twist = null; } lookUI(); } /* back behind the white when it is your shot */ const still = phase !== 'run', B = still ? S.b.map((b, i) => b && (i ? b : cue)) : balls.map(b => b.on && [b.x, b.y]), me = canPlay(), showCue = phase === 'aim' || phase === 'think' || now < anim.strike;
   drops = drops.filter(d => now-d.t < 260); let guide = null;
   if (opt.guide && phase === 'aim') { const dx = Math.cos(ang), dy = Math.sin(ang), p = predict(dx, dy), g = [cue[0]+dx*p.d, cue[1]+dy*p.d]; guide = { key: opt.guide, from: [cue[0]+dx*.03, cue[1]+dy*.03], ghost: g };
     if (p.hit) { const b = S.b[p.hit]; let nx = b[0]-g[0], ny = b[1]-g[1]; const m = Math.hypot(nx, ny); nx /= m; ny /= m; const c = nx*dx+ny*dy; guide.obj = [[b[0]+nx*.026, b[1]+ny*.026], [b[0]+nx*(.04+.19*c), b[1]+ny*(.04+.19*c)]]; guide.ok = E.isOn(S, p.hit) && (E.type(p.hit) !== 3 || good(p.hit)); guide.after = [g, ...after()]; } }
-  V3.render({ now, phase, mine: me, was: shotMine, ang, cue, power, spin, pull: showCue && phase !== 'run' ? power : 0, showCue, balls: B, drops, orient, guide, hand: me && still ? S.hand : 0, sig: S.n, eye: opt.eye, hold: !!drag3, placing: !!(drag3 && drag3.place), still: matchMedia('(prefers-reduced-motion:reduce)').matches }, dt); }
-function viewUI() { const fp = opt.view === 'fp'; $('bView').firstElementChild.innerHTML = fp ? '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M7 12h10"/>' : '<path d="M8 6h8l5 13H3z"/><path d="M5.6 12.500h12.800"/>'; $('bView').lastElementChild.textContent = fp ? 'Top' : '3D'; $('bView').setAttribute('aria-label', fp ? 'Switch to table-top view' : 'Switch to first-person view'); $('bView2').textContent = 'View: '+(fp ? 'first person' : 'table-top'); }
+  V3.render({ now, phase, mine: me, was: shotMine, ang, cue, power, spin, pull: showCue && phase !== 'run' ? power : 0, showCue, balls: B, drops, orient, guide, hand: me && still ? S.hand : 0, sig: S.n, eye: opt.eye, hold: !!drag3, placing: !!(drag3 && drag3.place), orb, still: matchMedia('(prefers-reduced-motion:reduce)').matches }, dt); }
+function viewUI() { const fp = opt.view === 'fp'; $('bView').firstElementChild.innerHTML = fp ? '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M7 12h10"/>' : '<path d="M8 6h8l5 13H3z"/><path d="M5.6 12.500h12.800"/>'; $('bView').lastElementChild.textContent = fp ? 'Top' : '3D'; $('bView').setAttribute('aria-label', fp ? 'Switch to table-top view' : 'Switch to first-person view'); $('bView2').textContent = 'View: '+(fp ? '3D' : 'table-top'); lookUI(); }
 const tilt = () => { const c = Math.cos(.9), s = Math.sin(.9); orient[15] = opt.view === 'fp' ? [[1,0,0],[0,c,-s],[0,s,c]] : [[1,0,0],[0,1,0],[0,0,1]]; };   // turn the 8 to face the player
 async function setView(v) { if (v === 'fp') { $('bView').disabled = true; $('bView').lastElementChild.textContent = '…';
     try { if (!V3) { v3load = v3load || new Promise((ok, no) => { const s = document.createElement('script'); s.src = LIB; s.onload = ok; s.onerror = () => { v3load = null; no(); }; document.head.append(s); }); await v3load; $('c3').hidden = false; V3 = new View3D($('c3')); } }
     catch (e) { v = 'top'; V3 = null; $('c3').hidden = true; setTimeout(() => { $('say').textContent = 'The 3D view could not load on this phone, so here is the table-top view.'; }); } $('bView').disabled = false; }
-  opt.view = v; saveOpt(); $('c3').hidden = v !== 'fp'; $('cv').hidden = v === 'fp'; if (v === 'fp') { V3.snap = true; V3.resize(); } else fit(); if (S && !S.broke) tilt(); viewUI(); }
+  opt.view = v; saveOpt(); $('c3').hidden = v !== 'fp'; $('cv').hidden = v === 'fp'; orb = null; if (v === 'fp') { V3.snap = true; V3.resize(); } else fit(); if (S && !S.broke) tilt(); viewUI(); }
 $('c3').addEventListener('webglcontextlost', e => { e.preventDefault(); V3 = null; const c = $('c3'), n = c.cloneNode(); c.replaceWith(n); bind3(n); setView('top'); });
 let drag3 = null;
-function bind3(c) { c.addEventListener('pointerdown', e => { audio(); $('spinP').hidden = true; if (!canPlay() || !V3) return; c.setPointerCapture(e.pointerId); const p = V3.pick(e); drag3 = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, axis: '', place: S.hand && p && Math.hypot(p[0]-cue[0], p[1]-cue[1]) < .085, eye: opt.eye }; });
-  c.addEventListener('pointermove', e => { const d = drag3; if (!d || !canPlay()) return; const dx = e.clientX-d.x, dy = e.clientY-d.y;
+const grip = () => { const p = [...fingers.values()], n = p.length; return { n, x: p.reduce((a, q) => a+q[0], 0)/n, y: p.reduce((a, q) => a+q[1], 0)/n, d: n > 1 ? Math.hypot(p[0][0]-p[1][0], p[0][1]-p[1][1]) : 0 }; };
+function bind3(c) { fingers.clear(); twist = null; c.addEventListener('pointerdown', e => { audio(); $('spinP').hidden = true; if (!V3) return; c.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (fingers.size > 1 || !canPlay() || orb || e.button === 2) { drag3 = null; if (fingers.size > 1 || e.button === 2) setOrb(true); twist = grip(); return; } const p = V3.pick(e); drag3 = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, axis: '', place: S.hand && p && Math.hypot(p[0]-cue[0], p[1]-cue[1]) < .085, eye: opt.eye }; });
+  c.addEventListener('pointermove', e => { if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (twist && V3) { const g = grip(); if (g.n !== twist.n) { twist = g; return; } const dx = g.x-twist.x, dy = g.y-twist.y; if (!orb) { if (Math.hypot(dx, dy) < 6) return; setOrb(true); twist = g; return; } orb.az -= dx*.0065; orb.el += dy*.0045; if (g.n > 1 && g.d > 20 && twist.d > 20) orb.r *= twist.d/g.d; V3.keep(orb); twist = g; return; }
+    const d = drag3; if (!d || !canPlay()) return; const dx = e.clientX-d.x, dy = e.clientY-d.y;
     if (d.place) { d.axis = 'p'; const p = V3.pick(e); if (p) placeWhite(p); return; }
     if (!d.axis && Math.hypot(e.clientX-d.sx, e.clientY-d.sy) > 6) { d.axis = Math.abs(e.clientX-d.sx) >= Math.abs(e.clientY-d.sy)*.8 ? 'x' : 'y'; d.x = e.clientX; d.y = e.clientY; return; }
     if (d.axis === 'x') ang += dx*.0028; else if (d.axis === 'y') opt.eye = Math.max(0, Math.min(1, opt.eye+dy*.0035)); if (d.axis) { d.x = e.clientX; d.y = e.clientY; } });
-  c.addEventListener('pointerup', e => { const d = drag3; drag3 = null; if (!d) return; if (d.axis === 'y') saveOpt(); if (!d.axis && canPlay()) { const i = V3.ballAt(e, S.b.map((b, i) => i && b)); if (i > 0) ang = Math.atan2(S.b[i][1]-cue[1], S.b[i][0]-cue[0]); } });
-  c.addEventListener('pointercancel', () => drag3 = null); new ResizeObserver(() => V3 && !c.hidden && V3.resize()).observe(c); }
-bind3($('c3')); $('bView').onclick = $('bView2').onclick = () => { setView(opt.view === 'fp' ? 'top' : 'fp'); };
+  const lift = e => { fingers.delete(e.pointerId); if (twist) twist = fingers.size ? grip() : null; };
+  c.addEventListener('contextmenu', e => e.preventDefault()); c.addEventListener('wheel', e => { if (!V3) return; e.preventDefault(); setOrb(true); orb.r *= Math.exp(e.deltaY*.001); V3.keep(orb); }, { passive: false });
+  c.addEventListener('pointerup', e => { lift(e); const d = drag3; drag3 = null; if (!d) return; if (d.axis === 'y') saveOpt(); if (!d.axis && canPlay()) { const i = V3.ballAt(e, S.b.map((b, i) => i && b)); if (i > 0) ang = Math.atan2(S.b[i][1]-cue[1], S.b[i][0]-cue[0]); } });
+  c.addEventListener('pointercancel', e => { lift(e); drag3 = null; }); new ResizeObserver(() => V3 && !c.hidden && V3.resize()).observe(c); }
+bind3($('c3')); $('bLook').onclick = () => { if (V3) setOrb(!orb); }; $('bView').onclick = $('bView2').onclick = () => { setView(opt.view === 'fp' ? 'top' : 'fp'); };
 
 /* ---------- game flow ---------- */
 const WHY = { inoff: 'in-off', miss: 'missed everything', wrong: 'hit the wrong ball first', theirs: "only potted the other colour", cushion: 'no pot and no cushion', break: 'weak break' };
@@ -213,7 +223,7 @@ function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggl
     if (mode === 'net' && !net.oppPeer) t = names[1-net.seat]+(peers().some(p => p.presence.id === net.opp) ? ' has left the table.' : ' has dropped out. Waiting for them to come back…'); }
   s.textContent = t; s.classList.toggle('foul', foul && phase !== 'run' && S.won < 0); }
 function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, endN: net.endN, endAt: net.endAt, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
-function leave() { hush(); runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; music(); pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); due(); }
+function leave() { orb = null; hush(); runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; music(); pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); due(); }
 
 /* ---------- controls ---------- */
 let drag = null;
@@ -226,7 +236,7 @@ cv.addEventListener('pointermove', e => { if (!drag || !canPlay()) return; const
   if (drag.place || drag.moved > 4) { drag.x = p[0]; drag.y = p[1]; } });
 cv.addEventListener('pointerup', e => { if (drag && canPlay() && !drag.place && drag.moved <= 4) { const p = toWorld(e); let q = p; for (let i = 1; i < 16; i++) if (S.b[i] && Math.hypot(S.b[i][0]-p[0], S.b[i][1]-p[1]) < .045) q = S.b[i]; ang = Math.atan2(q[1]-cue[1], q[0]-cue[0]); } drag = null; });
 cv.addEventListener('pointercancel', () => drag = null);
-function slider(el, start, move, end) { let on = false; el.addEventListener('pointerdown', e => { audio(); if (!canPlay()) return; on = true; el.setPointerCapture(e.pointerId); start(e); }); el.addEventListener('pointermove', e => on && canPlay() && move(e)); el.addEventListener('pointerup', e => { if (on) { on = false; end && end(e); } }); el.addEventListener('pointercancel', () => { on = false; setPow(0); }); }
+function slider(el, start, move, end) { let on = false; el.addEventListener('pointerdown', e => { audio(); if (!canPlay()) return; setOrb(false); on = true; el.setPointerCapture(e.pointerId); start(e); }); el.addEventListener('pointermove', e => on && canPlay() && move(e)); el.addEventListener('pointerup', e => { if (on) { on = false; end && end(e); } }); el.addEventListener('pointercancel', () => { on = false; setPow(0); }); }
 function setPow(p) { power = p; const e = $('pow'); e.children[0].style.height = p*100+'%'; e.children[1].style.transform = `translateY(${p*e.clientHeight*.85}px)`; e.children[2].textContent = p > .03 ? Math.round(p*100)+'%' : 'Pull to shoot'; }
 let py = 0, fy = 0, fo = 0;
 slider($('pow'), e => { $('spinP').hidden = true; py = e.clientY; setPow(0); }, e => setPow(Math.max(0, Math.min(1, (e.clientY-py)/Math.min(260, $('pow').clientHeight*.8)))), shoot);
@@ -240,7 +250,7 @@ $('spinOK').onclick = () => $('spinP').hidden = true;
 $('spinB').onclick = () => $('spinP').hidden = !$('spinP').hidden;
 const spinBall = document.querySelector('#spinP .ball'), spinMove = e => { const r = spinBall.getBoundingClientRect(); let x = ((e.clientX-r.left)/r.width-.5)/.25, y = -((e.clientY-r.top)/r.height-.5)/.25; const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; } if (m < .12) x = y = 0; spin = [x, y]; showSpin(); };
 slider(spinBall, spinMove, spinMove);
-addEventListener('keydown', e => { if (!canPlay() || document.querySelector('dialog[open]') || e.target.tagName === 'INPUT') return; const f = e.shiftKey ? .002 : .015, m = { ArrowLeft: () => ang -= f, ArrowRight: () => ang += f, ArrowUp: () => setPow(Math.min(1, power+.04)), ArrowDown: () => setPow(Math.max(0, power-.04)), ' ': shoot }[e.key]; if (m && !(e.key === ' ' && e.target.tagName === 'BUTTON')) { e.preventDefault(); audio(); m(); } });
+addEventListener('keydown', e => { if (!canPlay() || document.querySelector('dialog[open]') || e.target.tagName === 'INPUT') return; const f = e.shiftKey ? .002 : .015, m = { ArrowLeft: () => ang -= f, ArrowRight: () => ang += f, ArrowUp: () => setPow(Math.min(1, power+.04)), ArrowDown: () => setPow(Math.max(0, power-.04)), ' ': shoot }[e.key]; if (m && !(e.key === ' ' && e.target.tagName === 'BUTTON')) { e.preventDefault(); audio(); setOrb(false); m(); } });
 new ResizeObserver(fit).observe(cv); document.fonts && document.fonts.ready.then(() => { if (!$('game').hidden) fit(); });
 
 /* ---------- online: each phone keeps its latest move in room presence, so a dropped phone catches up ---------- */

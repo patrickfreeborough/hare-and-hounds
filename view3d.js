@@ -103,6 +103,45 @@ const wallC = canvas(1024, 512, (c, w, h) => { c.fillStyle = '#e6d6b4'; c.fillRe
   const cueG = new T.Group(); scene.add(cueG); const cyl = (a, b, r1, r2, mt) => { const g = new T.CylinderGeometry(r2, r1, b-a, 18); g.rotateX(P/2); add(g, mt, 0, 0, (a+b)/2, 1, cueG); }; const rad = z => .0045+z/1.42*.0095;
   for (const [a, b, c, ro] of [[0, .008, '#3d79b8', 1], [.008, .026, '#f2e8cc', .4], [.026, .95, '#d9a766', .35], [.95, .97, '#d8ae5a', .3], [.97, 1.42, '#3a1710', .25]]) cyl(a, b, rad(a), rad(b), mat({ color: c, roughness: ro }));
 
+  /* the regular: a short bald chap in a yellow hi-vis waistcoat, stood by the fire with a pint, watching the game. Built at 1.5 m tall, feet at 0, facing +Z */
+  const man = (() => { const g = new T.Group(), V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
+    g.position.set(cx+1.3, FLOOR, cz-2.4); g.rotation.y = Math.atan2(cx-g.position.x, cz-g.position.z); scene.add(g);
+    const skin = mat({ color: '#d99a7c', roughness: .55 }), pink = mat({ color: '#cf7a66', roughness: .55 }), shirt = mat({ color: '#26344f', roughness: .95 }), jean = mat({ color: '#2c3c5c', roughness: 1 }), boot = mat({ color: '#3a2415', roughness: .7 }), white = mat({ color: '#f4efe6', roughness: .3 }), black = mat({ color: '#15100e', roughness: .4 }), brow = mat({ color: '#6b4a35', roughness: 1 });
+    const ball = (r, m, x, y, z, sx, sy, sz, par) => { const q = add(new T.SphereGeometry(r, 24, 18), m, x, y, z, 0, par || g); q.scale.set(sx||1, sy||1, sz||1); return q; };
+    const limb = (r1, r2, m, par) => { const q = new T.Group(), c = add(new T.CylinderGeometry(r2, r1, 1, 18), m, 0, .5, 0, 0, q); q.userData.c = c; (par || g).add(q); return q; }, span = (q, a, b) => { const d = b.clone().sub(a), l = d.length(); q.position.copy(a); q.quaternion.setFromUnitVectors(UP, d.normalize()); q.userData.c.scale.y = l; q.userData.c.position.y = l/2; };
+    // legs and boots
+    for (const s of [-1, 1]) { span(limb(.072, .1, jean), V(s*.115, .06, 0), V(s*.09, .68, 0)); ball(.062, boot, s*.125, .045, .045, .95, .72, 1.75); ball(.075, jean, s*.115, .09, 0, 1, .5, 1.05); }
+    // body: a turned shape with the belly pushed out in front
+    const prof = [[.56,.02],[.565,.15],[.62,.19],[.7,.225],[.78,.252],[.86,.265],[.94,.258],[1.02,.236],[1.1,.212],[1.17,.185],[1.22,.14],[1.26,.09],[1.29,.066]], rAt = y => { let i = 1; while (i < prof.length-1 && prof[i][0] < y) i++; const [a, b] = prof[i-1], [c, d] = prof[i]; return b+(d-b)*Math.min(1, Math.max(0, (y-a)/(c-a))); };
+    const belly = (geo, k) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), r = Math.hypot(x, z) || 1, f = Math.max(0, z/r); p.setZ(i, z*.86+k*f*f*Math.exp(-Math.pow((y-.84)/.17, 2))); } geo.computeVertexNormals(); return geo; }, turn = (y0, y1, off, a, l) => new T.LatheGeometry(Array.from({ length: 41 }, (_, i) => { const y = y0+(y1-y0)*i/40; return new T.Vector2(rAt(y)+off, y); }), 56, a, l);
+    const body = new T.Group(); g.add(body); add(belly(turn(.56, 1.29, 0, 0, P*2), .215), shirt, 0, 0, 0, 0, body); { const b = add(belly(turn(.635, .672, .006, 0, P*2), .15), black, 0, 0, 0, 0, body); b.material = mat({ color: '#1c120c', roughness: .5 }); add(new T.BoxGeometry(.05, .036, .01), brass, 0, .652, .3, 0, body); }
+    // waistcoat: hi-vis yellow with silver tape, hanging open over the belly
+    const vestC = canvas(1024, 512, (c, w, h) => { c.fillStyle = '#f7ee12'; c.fillRect(0, 0, w, h); for (let y = 0; y < h; y += 5) { c.fillStyle = y%10 ? '#d9cf0030' : '#ffffff20'; c.fillRect(0, y, w, 2); } const tape = (x, y, a, b) => { c.fillStyle = '#c9c400'; c.fillRect(x-4, y-4, a+8, b+8); c.fillStyle = '#d3d8da'; c.fillRect(x, y, a, b); c.fillStyle = '#ffffff90'; for (let i = 0; i < (a > b ? a : b); i += 9) a > b ? c.fillRect(x+i, y, 3, b) : c.fillRect(x, y+i, a, 3); };
+      tape(0, 205, w, 46); tape(0, 345, w, 46); for (const x of [.13, .87, .36, .64]) tape(x*w-21, 0, 42, 205); c.fillStyle = '#b9b200'; c.fillRect(0, 0, 12, h); c.fillRect(w-12, 0, 12, h); c.fillRect(0, h-10, w, 10); });
+    const vt = tex(vestC), vest = mat({ map: vt, roughness: .75, side: T.DoubleSide, emissive: '#ffffff', emissiveMap: vt, emissiveIntensity: .22 }); add(belly(turn(.655, 1.245, .013, .3, P*2-.6), .218), vest, 0, 0, 0, 0, body);
+    // head: bald, with ears, a big nose and rosy cheeks
+    const head = new T.Group(); head.position.set(0, 1.3, .012); g.add(head); add(new T.CylinderGeometry(.062, .072, .1, 20), skin, 0, 0, 0, 0, head); const H = (r, m, x, y, z, sx, sy, sz) => ball(r, m, x, y, z, sx, sy, sz, head), scalp = mat({ color: '#dda083', roughness: .28 }), rosy = mat({ color: '#d58871', roughness: .6 });
+    H(.1, scalp, 0, .125, 0, .95, 1.1, 1); H(.082, skin, 0, .07, .018, 1.06, .8, 1); H(.05, skin, 0, .02, .045, 1.25, .62, .9); for (const s of [-1, 1]) { H(.024, pink, s*.097, .115, -.002, .5, 1.15, .85); H(.034, rosy, s*.047, .088, .0605, 1, .8, .72); H(.0185, white, s*.035, .134, .0865); H(.0085, black, s*.033, .132, .0995); H(.0195, skin, s*.035, .1505, .084, 1.1, .4, 1); const b = H(.018, brow, s*.036, .16, .092, 1.35, .3, .5); b.rotation.z = s*.08; }
+    H(.021, pink, 0, .106, .104, 1, .95, 1); const mouth = H(.022, mat({ color: '#7c2f2a', roughness: .6 }), 0, .062, .092, 1.25, .28, .5);
+    // the pint
+    const pint = new T.Group(); g.add(pint); const lathe = (p, m) => add(new T.LatheGeometry(p.map(q => new T.Vector2(q[0], q[1])), 28), m, 0, 0, 0, 0, pint); lathe([[0, 0], [.03, 0], [.031, .012], [.036, .08], [.042, .105], [.041, .15]], new T.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: .26, roughness: .04, side: T.DoubleSide, depthWrite: false })).renderOrder = 2;
+    const beer = lathe([[0, .008], [.028, .008], [.033, .08], [.038, .103], [.038, .122], [0, .122]], mat({ color: '#c06a12', roughness: .15, emissive: '#7a3606', emissiveIntensity: .55 })), foam = lathe([[0, .12], [.0385, .12], [.039, .139], [.03, .144], [0, .145]], mat({ color: '#fff6e0', roughness: 1, emissive: '#fff0d0', emissiveIntensity: .18 }));
+    // arms: shoulder, elbow, hand
+    const arm = s => { const sh = V(s*.192, 1.16, .005), up = limb(.062, .068, shirt), bare = limb(.043, .05, skin), fore = limb(.032, .043, skin), el = ball(.0435, skin, 0, 0, 0), hand = ball(.043, skin, 0, 0, 0, 1, 1.1, .8), th = ball(.016, skin, 0, 0, 0, 1, 1.7, 1); ball(.07, shirt, s*.186, 1.158, .005, 1, .95, 1); const A = .27, B = .245;
+      return (h, pole) => { const d = h.clone().sub(sh), l = Math.min(A+B-.004, d.length()); d.normalize(); const a = (A*A-B*B+l*l)/(2*l), q = Math.sqrt(Math.max(0, A*A-a*a)), n = pole.clone().addScaledVector(d, -pole.dot(d)).normalize(), e = sh.clone().addScaledVector(d, a).addScaledVector(n, q); span(up, e.clone().lerp(sh, .36), sh); span(bare, e, sh); span(fore, h, e); el.position.copy(e); hand.position.copy(h); th.position.copy(h).add(V(-s*.012, .02, .036)); }; };
+    const right = arm(-1), left = arm(1), restB = V(-.15, 1.0, .4), a = V(0, 1, 0), base = V(0, 0, 0), lip = V(0, 0, 0), q = V(0, 0, 0), sm = x => x*x*(3-2*x); let level = 1, was = 0, yaw = 0, nod = 0;
+    // a sip lasts about four seconds, with a breather in between; once the glass is empty it is somehow full again
+    const pose = (t, ballAt, dt, still) => { const c = 11.5, u = still ? 0 : (t/1000)%c, n = Math.floor(t/1000/c), up = u < 6.5 ? 0 : u < 7.6 ? sm((u-6.5)/1.1) : u < 9.6 ? 1 : u < 10.7 ? 1-sm((u-9.6)/1.1) : 0, gulp = u > 7.6 && u < 9.6 ? (u-7.6)/2 : u >= 9.6 ? 1 : 0, br = still ? 0 : Math.sin(t/1000*1.5);
+      level = 1-((n%5)+gulp)/5*.86; body.scale.set(1+br*.006, 1, 1+br*.012); head.position.y = 1.3+br*.0025;
+      // eyes on the white
+      const to = ballAt ? V(ballAt[0], 0, ballAt[1]) : V(cx, 0, cz); g.worldToLocal(to); const wy = Math.max(-.7, Math.min(.7, Math.atan2(to.x, to.z))), wn = Math.max(.02, Math.min(.4, Math.atan2(1.42-to.y, Math.hypot(to.x, to.z)))); const k = still ? 1 : 1-Math.exp(-dt*5); yaw += (wy-yaw)*k; nod += (wn-nod)*k; head.rotation.set(nod*(1-up)-up*(.16+.14*gulp), yaw*(1-up*.75), 0, 'YXZ');
+      const tl = up*(.62+.62*gulp); a.set(0, Math.cos(tl), -Math.sin(tl)); q.set(0, .066, .112).applyEuler(head.rotation).add(head.position); lip.copy(q).addScaledVector(a, -.146); lip.z += .034*Math.cos(tl); base.copy(restB); base.y += br*.004; base.lerp(lip, up); base.z += Math.sin(up*P)*.05; pint.position.copy(base); pint.quaternion.setFromUnitVectors(UP, a);
+      const f = level; beer.scale.set(.88+.12*f, f, .88+.12*f); foam.position.y = .122*(f-1); foam.scale.set(.86+.14*f, 1, .86+.14*f); mouth.scale.y = .28+up*.35;
+      const h = base.clone().addScaledVector(a, .062); h.x -= .036; h.z += .004; right(h, V(-.75, -1, -.15)); left(V(.235, .9, .2), V(.9, -.25, -.55)); };
+    add(new T.CircleGeometry(.3, 28), new T.MeshBasicMaterial({ color: '#000', transparent: true, opacity: .38, depthWrite: false }), 0, .004, .02, 0, g).rotation.x = -P/2;
+    const sph = new T.Sphere(V(g.position.x, FLOOR+.85, g.position.z), .8); pose(0, null, 0, true); return { pose, sph, g }; })();
+  const fr = new T.Frustum(), pm = new T.Matrix4(); let manT = 0; ren.shadowMap.autoUpdate = false;
+
   /* guides on the cloth */
   const MAXV = 900, gp = new Float32Array(MAXV*3), gc = new Float32Array(MAXV*3), gg = new T.BufferGeometry(); gg.setAttribute('position', new T.BufferAttribute(gp, 3)); gg.setAttribute('color', new T.BufferAttribute(gc, 3));
   const guide = add(gg, new T.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: .8, side: T.DoubleSide, depthWrite: false, toneMapped: false })); guide.frustumCulled = false; let nv = 0;
@@ -110,7 +149,7 @@ const wallC = canvas(1024, 512, (c, w, h) => { c.fillStyle = '#e6d6b4'; c.fillRe
   const seg = (a, b, w, col) => { const dx = b[0]-a[0], dy = b[1]-a[1], l = Math.hypot(dx, dy); if (l < 1e-5) return; const nx = -dy/l*w, ny = dx/l*w; quad([a[0]+nx, a[1]+ny], [b[0]+nx, b[1]+ny], [b[0]-nx, b[1]-ny], [a[0]-nx, a[1]-ny], col); };
   const ring = (c, r, w, col, dash) => { for (let i = 0; i < 28; i++) { if (dash && i%2) continue; const a = i/28*2*P, b = (i+1)/28*2*P; seg([c[0]+Math.cos(a)*r, c[1]+Math.sin(a)*r], [c[0]+Math.cos(b)*r, c[1]+Math.sin(b)*r], w, col); } };
 
-  let ratio = 2, slow = 0, dirty = true, last = '', stand = null; const eye = new T.Vector3(W/2, 1, L+.9), look = new T.Vector3(W/2, 0, L/2), wantE = new T.Vector3(), wantL = new T.Vector3(), M = new T.Matrix4(), ray = new T.Raycaster(), plane = new T.Plane(new T.Vector3(0, 1, 0), 0), hit = new T.Vector3();
+  let shadowKey = '', ratio = 2, slow = 0, dirty = true, last = '', stand = null; const eye = new T.Vector3(W/2, 1, L+.9), look = new T.Vector3(W/2, 0, L/2), wantE = new T.Vector3(), wantL = new T.Vector3(), M = new T.Matrix4(), ray = new T.Raycaster(), plane = new T.Plane(new T.Vector3(0, 1, 0), 0), hit = new T.Vector3();
   const api = { snap: true };
   api.resize = () => { const r = cv.getBoundingClientRect(); if (!r.width || !r.height) return; ren.setPixelRatio(Math.min(ratio, devicePixelRatio || 1)); ren.setSize(r.width, r.height, false); cam.aspect = r.width/r.height; cam.fov = cam.aspect < .8 ? 68 : 48; cam.updateProjectionMatrix(); dirty = true; };
   api.pick = e => { const r = cv.getBoundingClientRect(); ray.setFromCamera({ x: (e.clientX-r.left)/r.width*2-1, y: 1-(e.clientY-r.top)/r.height*2 }, cam); return ray.ray.intersectPlane(plane, hit) ? [hit.x, hit.z] : null; };
@@ -118,15 +157,18 @@ const wallC = canvas(1024, 512, (c, w, h) => { c.fillStyle = '#e6d6b4'; c.fillRe
   api.render = (s, dt) => {
     if (s.phase === 'run' && ratio > 1) { slow = Math.max(0, slow+(dt > .028 ? 1 : -1)); if (slow > 45) { slow = 0; ratio = ratio > 1.5 ? 1.5 : 1; if (ratio === 1) ren.shadowMap.type = T.PCFShadowMap; api.resize(); } } // ease off on slower phones
     const dx = Math.cos(s.ang), dy = Math.sin(s.ang), h = s.eye;
-    if (s.placing) { wantE.copy(eye); wantL.copy(look); }   // hold still while the white is being placed
+    if (s.orb) { const o = s.orb, c = Math.cos(o.el)*o.r; wantE.set(W/2+Math.sin(o.az)*c, Math.min(1.36, Math.sin(o.el)*o.r), L/2+Math.cos(o.az)*c); wantL.set(W/2, 0, L/2); }
+    else if (s.placing) { wantE.copy(eye); wantL.copy(look); }   // hold still while the white is being placed
     else if (s.mine && s.phase === 'aim') { const back = .55+.52*h, up = .16+.86*h; wantE.set(s.cue[0]-dx*back, up, s.cue[1]-dy*back); const a = .4-.28*h; wantL.set(s.cue[0]+dx*a, 0, s.cue[1]+dy*a); stand = { x: s.cue[0]-dx*back, y: s.cue[1]-dy*back, up: Math.max(up, .62) }; }
     else if (s.phase === 'run' && stand && s.was) { const c = s.balls[0]; wantE.set(stand.x, stand.up, stand.y); wantL.set(((c ? c[0] : W/2)+W/2)/2, 0, ((c ? c[1] : L/2)+L/2)/2); }
     else { stand = null; wantE.set(W/2+.12, 1.02, L+.72); wantL.set(W/2, 0, L*.56); } // watching from the end of the table
-    const f = api.snap || s.still ? 1 : 1-Math.exp(-dt*(s.phase === 'aim' && s.hold ? 26 : 7)); api.snap = false; eye.lerp(wantE, f); look.lerp(wantL, f);
+    const f = api.snap || s.still ? 1 : 1-Math.exp(-dt*(s.orb ? 14 : s.phase === 'aim' && s.hold ? 26 : 7)); api.snap = false; eye.lerp(wantE, f); look.lerp(wantL, f);
     // keep the eye inside the room
     eye.x = Math.min(W/2+RX-.2, Math.max(W/2-RX+.2, eye.x)); eye.z = Math.min(L/2+RZ-.2, Math.max(L/2-RZ+.2, eye.z));
-    const key = [eye.x.toFixed(4), eye.y.toFixed(4), eye.z.toFixed(4), look.x.toFixed(4), look.z.toFixed(4), s.phase, s.ang.toFixed(5), s.power, s.spin, s.cue, s.showCue, s.hand, s.sig, s.guide && s.guide.key, s.drops.length ? s.now : 0].join(); if (key === last && !dirty && s.phase !== 'run') return; last = key; dirty = false;
-    cam.position.copy(eye); cam.lookAt(look);
+    cam.position.copy(eye); cam.lookAt(look); cam.updateMatrixWorld(); pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm);
+    const near = fr.intersectsSphere(man.sph); if (near && s.now-manT > (s.phase === 'run' || s.orb ? 15 : 45)) { man.pose(s.now, s.balls[0], Math.min(.2, (s.now-manT)/1000), s.still); manT = s.now; } const seen = near && !s.still ? manT : 0;   // he only moves, and only costs battery, while he is in the picture
+    const key = [eye.x.toFixed(4), eye.y.toFixed(4), eye.z.toFixed(4), look.x.toFixed(4), look.z.toFixed(4), s.phase, s.ang.toFixed(5), s.power, s.spin, s.cue, s.showCue, s.hand, s.sig, s.guide && s.guide.key, s.drops.length ? s.now : 0, seen].join(); if (key === last && !dirty && s.phase !== 'run') return; last = key; dirty = false;
+    const sk = [s.balls, s.showCue && [s.ang, s.cue, s.pull, s.spin], s.drops.length ? s.now : 0].join('|'); if (sk !== shadowKey || s.phase === 'run') { shadowKey = sk; ren.shadowMap.needsUpdate = true; }
     for (let i = 0; i < 16; i++) { const p = s.balls[i], b = ball[i], r = i ? R1 : R0; b.visible = !!p; if (p) b.position.set(p[0], r, p[1]); }
     for (const d of s.drops) { const t = Math.min(1, (s.now-d.t)/260), b = ball[d.i], r = d.i ? R1 : R0; b.visible = true; b.position.set(d.x+(d.p[0]-d.x)*Math.min(1, t*1.4), r-.13*t*t, d.y+(d.p[1]-d.y)*Math.min(1, t*1.4)); }
     for (const i of [0, 15]) { const O = s.orient[i], [a, b, c] = O; M.set(a[0], c[0], b[0], 0, a[2], c[2], b[2], 0, a[1], c[1], b[1], 0, 0, 0, 0, 1); ball[i].quaternion.setFromRotationMatrix(M); }
@@ -138,6 +180,9 @@ const wallC = canvas(1024, 512, (c, w, h) => { c.fillStyle = '#e6d6b4'; c.fillRe
     gg.setDrawRange(0, nv); gg.attributes.position.needsUpdate = gg.attributes.color.needsUpdate = true;
     ren.render(scene, cam); };
   api.touch = () => { dirty = true; };
+  // walking round the table: angle, height angle and distance, all about the middle of the cloth
+  api.orbit = () => { const x = eye.x-W/2, z = eye.z-L/2, h = Math.hypot(x, z); return api.keep({ az: Math.atan2(x, z), el: Math.max(.42, Math.atan2(eye.y, h)), r: Math.max(cam.aspect < .8 ? 2.45 : 2.1, Math.hypot(h, eye.y)) }); };
+  api.keep = o => { o.el = Math.max(.1, Math.min(.86, o.el)); o.r = Math.max(1.25, Math.min(2.7, o.r)); return o; };
   return api;
 };
 })();
