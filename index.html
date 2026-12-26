@@ -23,6 +23,7 @@ button{cursor:pointer;border:0;background:none}
 .big:disabled{opacity:.45}
 .big:active{transform:translateY(1px)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#toast{position:fixed;z-index:40;left:50%;top:calc(env(safe-area-inset-top,0px) + 74px);transform:translateX(-50%);width:max-content;max-width:min(88vw,360px);padding:12px 16px;border-radius:10px;background:#fffaf0;color:#2e0a13;font-weight:600;font-size:16px;line-height:1.35;text-align:center;box-shadow:0 0 0 2px #c9a14a,0 6px 20px #0008;pointer-events:none}#toast[hidden]{display:none}
 </style></head><body>
 <style>
 #menu{position:fixed;inset:0;overflow:auto;color:#2e0a13;background:linear-gradient(90deg,#2b170e 0 9px,#0000 9px calc(100% - 9px),#2b170e calc(100% - 9px)),linear-gradient(#2b170e 0 16px,#0000 16px),radial-gradient(circle at 50% 30%,#fbf1da,#ead7b2);display:grid;place-items:center}
@@ -174,7 +175,8 @@ dialog input{width:100%;min-height:46px;font-size:16px;border-radius:8px;border:
 dialog .seg{box-shadow:inset 0 0 0 2px #f6e7c866}#lgF{margin-bottom:12px}#lgT .cpu td:nth-child(2){font-weight:400}#lgN{margin-top:16px}#lgN input{margin-bottom:0}
 #over .lg{font-weight:700}
 </style>
-<dialog id="dAsk"><h2 id="askT"></h2><p id="askR"></p><button class="big" id="askY">Play</button><button class="big alt" id="askN">Not now</button></dialog>
+<div id="toast" role="status" hidden></div>
+<dialog id="dAsk"><h2 id="askT"></h2><p id="askR"></p><button class="big" id="askY">Play</button><button class="big alt" id="askL" hidden>I’ll join after this match</button><button class="big alt" id="askN">Decline</button></dialog>
 <dialog id="dLeague"><h2>League table</h2><div class="seg" id="lgF" role="group" aria-label="Which frames"><button data-f="all">All</button><button data-f="pals">Friends</button><button data-f="cpu">Computer</button></div><p id="lgMsg" role="status"></p><table id="lgT" hidden><thead><tr><th></th><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Win %</th></tr></thead><tbody></tbody></table>
 <div id="lgN"><label for="lgNick">Your name in the league</label><input id="lgNick" maxlength="16" autocomplete="off" placeholder="So friends know who you are"></div>
 <div id="lgRW" hidden><h3>Latest frames</h3><ul id="lgR"></ul></div>

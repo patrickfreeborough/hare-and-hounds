@@ -146,7 +146,7 @@ bind3($('c3')); $('bView').onclick = $('bView2').onclick = () => { setView(opt.v
 /* ---------- game flow ---------- */
 const WHY = { inoff: 'in-off', miss: 'missed everything', wrong: 'hit the wrong ball first', theirs: "only potted the other colour", cushion: 'no pot and no cushion', break: 'weak break' };
 const COL = ['', 'reds', 'yellows'];
-function begin(m, s, nm) { mode = m; if (m !== 'net') { if (net.open || net.want) quitTable(); pres({ solo: 1 }); } else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
+function begin(m, s, nm) { mode = m; if (m !== 'net') { if (net.open || net.want) quitTable(); pres({ solo: m === 'ai' ? 1 : 2 }); } else pres({ solo: null }); names = nm; S = s; power = 0; spin = [0, 0]; pending = null; $('menu').hidden = true; $('game').hidden = false; document.querySelectorAll('dialog[open]').forEach(d => d.close()); if (opt.view === 'fp') setView('fp'); else fit(); tilt(); phase = 'aim'; chatShut(); drawLog(); ready(); }
 function ready() { runId++; cue = S.b[0].slice(); power = 0; spin = [0, 0]; showSpin(); const t = target(); ang = Math.atan2(t[1]-cue[1], t[0]-cue[0]); if (wide === false && !S.broke) ang = -Math.PI/2; phase = S.won >= 0 ? 'over' : 'aim'; hud(); save(); setPow(0);
   if (S.won >= 0) return finish(); $('over').hidden = true;
   if (mode === 'ai' && S.turn === 1) computer(); }
@@ -165,7 +165,7 @@ function settle() { S = pending; pending = null; ready(); if (mode === 'net') pu
 function finish() { if (mode === 'net' || (mode === 'ai' && mid)) record(); const w = S.won, you = mode === 'pass' ? -1 : mode === 'ai' ? 0 : net.seat, o = $('over'); o.hidden = false;
   o.querySelector('h2').textContent = w === you ? 'You win the frame' : names[w]+(names[w] === 'You' ? ' win' : ' wins')+' the frame';
   const who = w => w === you ? 'You' : names[w];
-  o.querySelector('p').textContent = { win: who(w)+' cleared up and potted the black.', blackearly: who(1-w)+' potted the black too early.', blackfoul: who(1-w)+' fouled while potting the black.', concede: who(1-w)+' conceded.' }[S.why] || ''; overLine(); }
+  o.querySelector('p').textContent = { win: who(w)+' cleared up and potted the black.', blackearly: who(1-w)+' potted the black too early.', blackfoul: who(1-w)+' fouled while potting the black.', concede: who(1-w)+' conceded.' }[S.why] || ''; overLine(); if (owed && mode !== 'net') { toast('Joining '+owed.nm+' in a moment\u2026'); clearTimeout(dueT); dueT = setTimeout(due, 5000); } }
 function nextFrame() { if (S.won < 0) return; const s = E.fresh(1-S.breaker, S.score, S.n+1, S.rule); if (mode === 'net') publish({ from: null, shot: null, to: s }); S = s; ready(); }
 function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggle('go', S.won < 0 && S.turn === p); e.firstChild.textContent = names[p]; const g = S.g[p], n = g ? E.left(S, g) : 0; e.lastChild.innerHTML = g ? n ? `<i class="c${g}"></i>`.repeat(n)+'<i></i>'.repeat(7-n) : '<i class="c3"></i>' : ''; }
   $('bChat').hidden = mode !== 'net'; $('score').textContent = S.score[0]+'–'+S.score[1]; $('side').classList.toggle('off', !canPlay());
@@ -180,7 +180,7 @@ function hud() { for (const p of [0, 1]) { const e = $('p'+p); e.classList.toggl
     if (mode === 'net' && !net.oppPeer) t = names[1-net.seat]+(peers().some(p => p.presence.id === net.opp) ? ' has left the table.' : ' has dropped out. Waiting for them to come back…'); }
   s.textContent = t; s.classList.toggle('foul', foul && phase !== 'run' && S.won < 0); }
 function save() { if (mode === 'net') store.set('net', { t: net.t, seat: net.seat, opp: net.opp, oppU: net.oppU, name: names[1-net.seat], last: net.last, talk, at: Date.now() }); else store.set('save', { mode, S, names, cpu, mid }); }
-function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); }
+function leave() { runId++; phase = 'idle'; if (mode === 'net') { quitTable(); store.set('net', null); } mode = ''; pres({ solo: null }); $('game').hidden = true; $('menu').hidden = false; menu(); lobby(); due(); }
 
 /* ---------- controls ---------- */
 let drag = null;
@@ -224,33 +224,44 @@ async function connect() { if (net.room) return true; if (!window.claude || !cla
   if (net.room) return true; net.room = r; r.onPeers(onPeers, () => { net.room = null; net.oppPeer = null; say('Online connection closed. Reload the page to try again.'); if (mode === 'net') hud(); }); pres({ id: pid, nm: opt.nick || 'Friend', u: uid }); flush(); return true; }
 const newest = l => l.sort((a, b) => (b.updatedAt||0)-(a.updatedAt||0))[0] || null;
 const nameless = p => !p.presence.nm || p.presence.nm === 'Friend';
-function onPeers() { collect(); if (mode !== 'net') seat(); lobby(); if (mode === 'net') pull(); }
+function onPeers() { collect(); if (mode !== 'net') seat(); promises(); lobby(); if (mode === 'net') pull(); }
 // Invites. The one who asks sets inv (whose name was tapped) and t (a match id). The other answers with want, or no. Then both go to the table.
 const find = id => newest(peers().filter(p => p.presence.id === id));
 const lastOk = p => p.presence.last && okState(p.presence.last.to);
-let stick = 0; const notice = t => { say(t); stick = Date.now()+7000; setTimeout(() => { rowKey = ''; lobby(); }, 7100); };
+let toastT = 0; const toast = t => { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 8000); };
+let stick = 0; const notice = t => { say(t); if ($('menu').hidden) toast(t); stick = Date.now()+7000; setTimeout(() => { rowKey = ''; lobby(); }, 7100); };
 let asking = null, turned = new Set(), lostAt = 0;
+// "I'll join after this match": the one who said it (owed) invites back when their match ends; the one who asked (waiting) is told, and stays free meanwhile
+let owed = null, dueT = 0; const waiting = new Map();
+const vsCpu = () => (mode === 'ai' || mode === 'pass') && !!S && S.won < 0;
+function due() { clearTimeout(dueT); if (!owed || mode === 'net' || !net.room) return; if (net.open || net.want || asking) { dueT = setTimeout(due, 2000); return; } const o = owed, p = find(o.id); owed = null;
+  if (!p || p.presence.on) { pres({ owe: null }); return notice(o.nm+(p ? ' is in another match just now.' : ' has gone offline.')); } invite(p, o.rule); }
+function promises() { for (const [id, w] of waiting) { const p = find(id); if (!p) { w.gone = w.gone || Date.now(); if (Date.now()-w.gone > 12000) { waiting.delete(id); notice(w.nm+' has gone offline.'); } continue; } w.gone = 0; if (p.presence.owe !== pid && p.presence.inv !== pid) { waiting.delete(id); if (mode !== 'net') notice(w.nm+(p.presence.on ? ' has started another match.' : ' is free now. Tap their name to invite them.')); } } }
 function seat() {
   if (net.open) { const g = find(net.inv), nm = net.invName;
     if (!g) { lostAt = lostAt || Date.now(); if (Date.now()-lostAt > 12000) { quitTable(); notice(nm+' has gone offline.'); } return; } lostAt = 0;
     if (g.presence.want === pid && g.presence.t === net.t) return start(0, g);
-    if (g.presence.no === net.t) { quitTable(); return notice(nm+' can\u2019t play just now.'); }
+    if (g.presence.no === net.t) { quitTable(); return notice(nm+' declined your invite.'); }
+    if (g.presence.later === net.t) { waiting.set(net.inv, { nm }); quitTable(); blip(660, .18, .15, 0); return notice(nm+' says: I\u2019ll join after this match.'); }
     if (g.presence.on) { quitTable(); return notice(nm+' has started another game.'); }
     if (g.presence.inv === pid && lastOk(g) && pid > net.inv) { quitTable(); return accept(g); } }   // both asked at once: one side gives way
   else if (net.want) { const h = find(net.want); if (h && h.presence.vs === pid && h.presence.on === 1 && h.presence.t === net.t && lastOk(h)) return start(1, h);
     if (h ? h.presence.t !== net.t : Date.now()-net.since > 12000) { quitTable(); notice('That game is no longer open.'); } return; }
   const q = newest(peers().filter(p => p.presence.inv === pid && typeof p.presence.t === 'string' && p.presence.t && lastOk(p) && !turned.has(p.presence.t)));
-  if (!q || net.open) { if (asking) { asking = null; $('dAsk').close(); } return; }
-  if (!asking || asking.presence.t !== q.presence.t) { $('askT').textContent = nameOf(q)+' wants to play you'; $('askR').textContent = RULES[q.presence.last.to.rule || 'bb']+' rules.'+(mode === 'ai' ? ' Your game against the computer will be saved for later.' : mode === 'pass' ? ' Your current game will be saved for later.' : ''); if (!$('dAsk').open) $('dAsk').showModal(); blip(660, .18, .2, 0); setTimeout(() => blip(880, .25, .2, 0), 180); try { navigator.vibrate && navigator.vibrate(200); } catch {} } asking = q; }
+  if (!q || net.open) { if (asking) { const nm = nameOf(asking); asking = null; $('dAsk').close(); if (!net.open) notice('You missed an invite from '+nm+'.'); } return; }
+  const back = waiting.has(q.presence.id); if (back && !mode && !document.hidden) { waiting.delete(q.presence.id); return accept(q); }   // you asked, they have finished, and you are on the main page: straight to the table
+  $('askL').hidden = !vsCpu() || !!owed;
+  if (!asking || asking.presence.t !== q.presence.t) { $('askT').textContent = nameOf(q)+(back ? ' has finished and is ready to play you' : ' wants to play you'); $('askY').textContent = mode ? 'Play now' : 'Play'; $('askR').textContent = RULES[q.presence.last.to.rule || 'bb']+' rules.'+(mode === 'ai' ? ' If you play now, your match with the computer is saved for later.'+(owed ? ' You have already told '+owed.nm+' you will play them next.' : '') : mode === 'pass' ? ' If you play now, your current game is saved for later.' : ''); if (!$('dAsk').open) $('dAsk').showModal(); blip(660, .18, .2, 0); setTimeout(() => blip(880, .25, .2, 0), 180); try { navigator.vibrate && navigator.vibrate(200); } catch {} } asking = q; }
 function start(s, m) { const p = m.presence, last = s ? p.last : net.last; asking = null; Object.assign(net, { seat: s, opp: p.id, oppU: uidOf(m), open: false, want: '', inv: '', last: { from: null, shot: null, to: last.to } });
   pres({ inv: null, no: null, on: 1, t: net.t, vs: net.opp, last: net.last }); blip(880, .25, .15, 0); const nm = opt.nick || 'You'; begin('net', last.to, s ? [nameOf(m), nm] : [nm, nameOf(m)]); }
-function invite(p) { audio(); if (!nick()) return; quitTable(); net.t = Math.random().toString(36).slice(2, 10).padEnd(6, '0'); net.inv = p.presence.id; net.invName = nameOf(p); net.open = true; lostAt = 0; net.last = { from: null, shot: null, to: E.fresh(Math.random() < .5 ? 0 : 1, 0, 0, opt.rule) };
-  pres({ t: net.t, inv: net.inv, last: net.last, no: null }); const t = net.t, nm = net.invName; setTimeout(() => { if (net.open && net.t === t) { quitTable(); notice(nm+' did not answer. Try again in a moment.'); lobby(); } }, 60000); stick = 0; say('Waiting for '+nm+' to answer…'); lobby(); }
-function accept(q) { const t = q.presence.t; asking = null; if ($('dAsk').open) $('dAsk').close(); quitTable(); net.t = t; net.want = q.presence.id; net.since = Date.now(); pres({ t, want: net.want, no: null }); say('Starting your game with '+nameOf(q)+'\u2026'); seat(); }
+function invite(p, rule) { audio(); if (!nick()) { pres({ owe: null }); return; } quitTable(); waiting.delete(p.presence.id); net.t = Math.random().toString(36).slice(2, 10).padEnd(6, '0'); net.inv = p.presence.id; net.invName = nameOf(p); net.open = true; lostAt = 0; net.last = { from: null, shot: null, to: E.fresh(Math.random() < .5 ? 0 : 1, 0, 0, rule || opt.rule) };
+  pres({ t: net.t, inv: net.inv, last: net.last, no: null, later: null, ...(owed ? {} : { owe: null }) }); const t = net.t, nm = net.invName; setTimeout(() => { if (net.open && net.t === t) { quitTable(); notice(nm+' did not answer. Try again in a moment.'); lobby(); } }, 60000); stick = 0; say('Waiting for '+nm+' to answer…'); if (rule && mode) toast('Match over. Joining '+nm+'\u2026'); lobby(); }
+function accept(q) { const t = q.presence.t; asking = null; waiting.delete(q.presence.id); if (owed && owed.id === q.presence.id) { owed = null; pres({ owe: null }); } if ($('dAsk').open) $('dAsk').close(); quitTable(); net.t = t; net.want = q.presence.id; net.since = Date.now(); pres({ t, want: net.want, no: null }); say('Starting your game with '+nameOf(q)+'\u2026'); seat(); }
 $('askY').onclick = () => { audio(); if (asking) accept(asking); };
-const refuse = () => { if (!asking) return; const t = asking.presence.t; turned.add(t); asking = null; if ($('dAsk').open) $('dAsk').close(); pres({ no: t }); };
+const refuse = () => { if (!asking) return; const t = asking.presence.t, id = asking.presence.id; turned.add(t); asking = null; if ($('dAsk').open) $('dAsk').close(); waiting.delete(id); pres({ no: t }); };
+$('askL').onclick = () => { audio(); if (!asking) return; const p = asking.presence; turned.add(p.t); owed = { id: p.id, nm: nameOf(asking), rule: p.last.to.rule || 'bb' }; asking = null; $('dAsk').close(); pres({ later: p.t, owe: p.id }); toast(owed.nm+' knows you will join after this match.'); if (!vsCpu()) dueT = setTimeout(due, 1500); };
 $('askN').onclick = refuse; $('dAsk').addEventListener('cancel', e => { e.preventDefault(); refuse(); });
-setInterval(() => { if (net.room && mode !== 'net' && (net.open || net.want)) onPeers(); }, 3000);
+setInterval(() => { if (net.room && mode !== 'net' && (net.open || net.want || waiting.size)) onPeers(); }, 3000);
 const moveNo = p => { const l = p.presence.last; return l && okState(l.to) ? l.to.n : 0; };
 function pull() { const p = peers().filter(p => p.presence.id === net.opp && p.presence.t === net.t).sort((a, b) => moveNo(b)-moveNo(a) || (b.updatedAt||0)-(a.updatedAt||0))[0] || null, had = !!net.oppPeer; net.oppPeer = p; if (had !== !!p && phase !== 'run') hud(); if (p) hear(p.presence.chat); if (!p || phase === 'run') return;
   const m = p.presence.last; if (m && okState(m.to) && m.to.n > S.n) { publish(m); if (m.from && m.from.n === S.n && okState(m.from) && okShot(m.shot)) { S = m.from; const l = m.to; play(m.shot, l); } else { S = m.to; ready(); } return; }
@@ -261,7 +272,7 @@ const ago = t => { const m = Math.round((Date.now()-t)/60000); return m < 2 ? 'J
 const book = () => window.HARE_FOLK ? window.HARE_FOLK() : [];   // everyone the server remembers: [id, name, last seen]
 // The main page's player list. Rows are kept and updated in place, so a button never vanishes under someone's finger.
 function lobby() { if ($('menu').hidden) return; const all = everyone(), named = all.filter(p => !nameless(p)), shy = all.length-named.length, low = s => s.toLowerCase(), me = low(opt.nick || ''), up = !!net.room && (!net.room.connected || net.room.connected());
-  const rows = up ? named.map(p => { const v = p.presence, asked = net.open && net.inv === v.id, o = v.on && all.find(x => x.presence.id === v.vs && !nameless(x)); return { k: 'on'+v.id, id: v.id, n: nameOf(p), c: v.on ? 'busy' : asked ? 'asked' : '', s: v.on ? 'In a match'+(o ? ' with '+nameOf(o) : '') : asked ? 'Invited, waiting for an answer' : v.solo ? 'Free, practising' : 'Free for a game', go: v.on ? '' : asked ? 'Cancel' : 'Play', r: v.on ? 2 : v.solo ? 1 : 0 }; }) : [];
+  const rows = up ? named.map(p => { const v = p.presence, asked = net.open && net.inv === v.id, o = v.on && all.find(x => x.presence.id === v.vs && !nameless(x)); return { k: 'on'+v.id, id: v.id, n: nameOf(p), c: v.on ? 'busy' : asked || v.owe === pid ? 'asked' : '', s: v.on ? 'In a match'+(o ? ' with '+nameOf(o) : '') : asked ? 'Invited, waiting for an answer' : v.owe === pid ? 'Joining you after their match' : v.solo ? (v.solo === 2 ? 'Playing on one phone' : 'Playing the computer')+'. Tap to invite' : 'Free for a game', go: v.on || v.owe === pid ? '' : asked ? 'Cancel' : 'Play', r: v.on ? 2 : v.solo ? 1 : 0 }; }) : [];
   rows.sort((a, b) => a.r-b.r || a.n.localeCompare(b.n)); const here = new Set(rows.map(r => low(r.n))), byId = new Set(all.map(uidOf)), away = [];
   for (const [id, n, seen] of book().sort((a, b) => b[2]-a[2])) { if (id === uid || (up && byId.has(id)) || low(n) === me || here.has(low(n)) || away.some(r => low(r.n) === low(n))) continue; away.push({ k: 'off'+id, n, c: 'off', s: up ? 'Offline. '+ago(seen) : 'Offline', go: '' }); }
   const room = Math.max(3, 6-rows.length), shown = rows.concat(showAll ? away : away.slice(0, room)), hid = away.length-Math.min(away.length, room), free = rows.filter(r => r.r < 2).length, busy = rows.length-free;
