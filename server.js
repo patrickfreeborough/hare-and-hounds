@@ -7,7 +7,7 @@ const PORT = process.env.PORT || 3000, PIN = (process.env.OWNER_PIN || '').trim(
 /* ---------- files: only the ones listed here are ever served ---------- */
 const TYPES = { html: 'text/html; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', mp3: 'audio/mpeg', json: 'application/manifest+json' };
 const files = {};
-for (const f of ['index.html', 'engine.js', 'snooker.js', 'game.js', 'view3d.js', 'hall3d.js', 'truck.js', 'wheels.js', 'net.js', 'three.min.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'banter.mp3', 'music.mp3']) {
+for (const f of ['index.html', 'engine.js', 'snooker.js', 'game.js', 'view3d.js', 'hall3d.js', 'truck.js', 'wheels.js', 'tape.js', 'net.js', 'three.min.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'banter.mp3', 'music.mp3']) {
   const body = fs.readFileSync(path.join(__dirname, f)); files['/' + f] = { body, gz: /\.(png|mp3)$/.test(f) ? null : zlib.gzipSync(body), type: TYPES[f.split('.').pop()], tag: '"' + crypto.createHash('sha1').update(body).digest('hex').slice(0, 16) + '"' };
 }
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'";
@@ -27,7 +27,7 @@ const server = http.createServer((q, r) => {
 /* ---------- league. With DATABASE_URL it lives in Postgres. Without, it is held in memory, and phones hand back their copies after a restart ---------- */
 const league = new Map(); let since = 0, pool = null, ready = Promise.resolve();
 const okId = s => typeof s === 'string' && /^(p_[a-f0-9]{24}|cpu-(easy|medium|hard))$/.test(s);
-const okRow = (id, v) => typeof id === 'string' && /^[a-z0-9]{4,12}-\d{1,6}$/.test(id) && v && okId(v.w) && okId(v.l) && v.w !== v.l && !(v.w.startsWith('cpu') && v.l.startsWith('cpu')) && [v.wn, v.ln].every(n => typeof n === 'string' && n.length <= 16) && ['bb', 'int', 'sn'].includes(v.r) && Number.isFinite(v.at) && (v.b === undefined || (v.r === 'sn' && Array.isArray(v.b) && v.b.length === 2 && v.b.every(n => Number.isInteger(n) && n >= 0 && n < 156)));
+const okRow = (id, v) => typeof id === 'string' && /^[a-z0-9]{4,12}-\d{1,6}$/.test(id) && v && okId(v.w) && okId(v.l) && v.w !== v.l && !(v.w.startsWith('cpu') && v.l.startsWith('cpu')) && [v.wn, v.ln].every(n => typeof n === 'string' && n.length <= 16) && ['bb', 'int', 'sn', 'tp'].includes(v.r) && Number.isFinite(v.at) && (v.b === undefined || (v.r === 'sn' && Array.isArray(v.b) && v.b.length === 2 && v.b.every(n => Number.isInteger(n) && n >= 0 && n < 156)));
 const tidy = v => ({ w: v.w, wn: v.wn, l: v.l, ln: v.ln, r: v.r, at: Math.min(v.at, Date.now()), ...(v.b ? { b: v.b } : {}) });
 if (DB) {
   const { Pool } = require('pg'); pool = new Pool({ connectionString: DB, max: 3, connectionTimeoutMillis: 8000, ssl: /localhost|127\.0\.0\.1|sslmode=disable/.test(DB) || /@[\w-]+(:\d+)?\//.test(DB) ? false : { rejectUnauthorized: false } }); pool.on('error', e => console.error('database:', e.message));
