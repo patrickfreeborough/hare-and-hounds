@@ -7,13 +7,13 @@ const NS = window.HARE_NS = two ? 'second.' : '';
 const get = k => { try { return localStorage.getItem(NS + 'hh.' + k) || ''; } catch { return ''; } }, put = (k, v) => { try { v ? localStorage.setItem(NS + 'hh.' + k, v) : localStorage.removeItem(NS + 'hh.' + k); } catch {} };
 const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
 let key = get('key'); if (!/^[a-f0-9]{32}$/.test(key)) { key = hex(16); put('key', key); }   // this phone's private pass: the server only ever shows others an id made from it
-const url = new URL(location.href), q = url.searchParams; let changed = false; if (q.has('code')) { q.delete('code'); changed = true; } if (q.get('owner')) { put('pin', q.get('owner').trim()); q.delete('owner'); changed = true; } if (changed) history.replaceState(null, '', url.pathname + (q.size ? '?' + q : ''));
+const url = new URL(location.href), q = url.searchParams; let changed = false; if (q.has('code')) { q.delete('code'); changed = true; } if (q.get('owner')) { put('pin', q.get('owner').trim()); q.delete('owner'); changed = true; } if (changed) history.replaceState(null, '', url.pathname + (q.size ? '?' + q : '') + url.hash);
 let rows = new Map(), since = 0; try { const s = JSON.parse(get('league') || 'null'); if (s) { rows = new Map(s.rows); since = s.since || 0; } } catch {}
 let folk = new Map(); try { folk = new Map((JSON.parse(get('folk') || '[]')).map(x => [x[0], x])); } catch {}
 const storeFolk = () => put('folk', JSON.stringify([...folk.values()].sort((a, b) => b[2] - a[2]).slice(0, 300))), meet = x => { if (Array.isArray(x) && typeof x[1] === 'string' && Number.isFinite(x[2]) && !((folk.get(x[0]) || [])[2] >= x[2])) folk.set(x[0], x); };
 window.HARE_FOLK = () => [...folk.values()].filter(x => !/^test (one|two)$/i.test(x[1]) && Date.now() - x[2] < 45 * 864e5);
 let version = '', stale = false;   // when a new version goes live, phones sitting on the main page fetch it by themselves
-setInterval(() => { const a = document.activeElement; if (stale && !document.getElementById('menu').hidden && !document.querySelector('dialog[open]') && !(a && a.tagName === 'INPUT') && !me.presence.inv && !me.presence.want) location.reload(); }, 3000);
+setInterval(() => { const a = document.activeElement; if (stale && document.getElementById('game').hidden && !document.querySelector('dialog[open]') && !(a && a.tagName === 'INPUT') && !me.presence.inv && !me.presence.want) location.reload(); }, 3000);
 const store = () => put('league', JSON.stringify({ rows: [...rows], since }));
 
 let ws = null, up = false, first, tries = 0, timer = 0, pong = 0, me = { peer: 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: {}, updatedAt: Date.now() }, myId = null, admin = false, others = new Map(), hear = [], conn = [], wait = new Map(), seasonCb = null, dirty = false, lastSend = 0, sendT = 0;
@@ -52,7 +52,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { tr
 /* ---------- on the Play online screen: server status and sharing the link ---------- */
 const $ = i => document.getElementById(i);
 function note(t) { const e = $('netWait'); if (e) { e.textContent = t || ''; e.hidden = !t; } }
-$('bInv').onclick = async () => { const link = location.origin + '/', b = $('bInv'), t = 'Send the game to a friend'; try { if (navigator.share) return await navigator.share({ title: 'Hare and Hounds', text: 'Fancy a game of pool?', url: link }); await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; } catch (e) { if (e && e.name === 'AbortError') return; b.textContent = link; } setTimeout(() => b.textContent = t, 6000); };
+$('bInv').onclick = async () => { const sn = window.HARE_GAME === 'snooker', link = location.origin + '/' + (sn ? '#snooker' : '#pool'), b = $('bInv'), t = 'Send the game to a friend'; try { if (navigator.share) return await navigator.share({ title: 'Hare and Hounds', text: sn ? 'Fancy a frame of snooker?' : 'Fancy a game of pool?', url: link }); await navigator.clipboard.writeText(link); b.textContent = 'Link copied'; } catch (e) { if (e && e.name === 'AbortError') return; b.textContent = link; } setTimeout(() => b.textContent = t, 6000); };
 
 const room = { peers: list, connected: () => up, onPeers: f => { hear.push(f); fire(); return () => hear = hear.filter(x => x !== f); }, onConnection: f => { conn.push(f); setTimeout(() => f(up)); return () => conn = conn.filter(x => x !== f); },
   presence: async patch => { const n = { ...me.presence }; for (const k in patch) patch[k] === null ? delete n[k] : n[k] = patch[k]; if (new TextEncoder().encode(JSON.stringify(n)).length > 5000) throw { code: 'invalid_argument' }; me = { ...me, presence: n, updatedAt: Date.now() }; dirty = true; push(); fire(); } };
