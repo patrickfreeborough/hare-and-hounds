@@ -27,8 +27,8 @@ const server = http.createServer((q, r) => {
 /* ---------- league. With DATABASE_URL it lives in Postgres. Without, it is held in memory, and phones hand back their copies after a restart ---------- */
 const league = new Map(); let since = 0, pool = null, ready = Promise.resolve();
 const okId = s => typeof s === 'string' && /^(p_[a-f0-9]{24}|cpu-(easy|medium|hard))$/.test(s);
-const okRow = (id, v) => typeof id === 'string' && /^[a-z0-9]{4,12}-\d{1,6}$/.test(id) && v && okId(v.w) && okId(v.l) && v.w !== v.l && !(v.w.startsWith('cpu') && v.l.startsWith('cpu')) && [v.wn, v.ln].every(n => typeof n === 'string' && n.length <= 16) && ['bb', 'int', 'sn'].includes(v.r) && Number.isFinite(v.at);
-const tidy = v => ({ w: v.w, wn: v.wn, l: v.l, ln: v.ln, r: v.r, at: Math.min(v.at, Date.now()) });
+const okRow = (id, v) => typeof id === 'string' && /^[a-z0-9]{4,12}-\d{1,6}$/.test(id) && v && okId(v.w) && okId(v.l) && v.w !== v.l && !(v.w.startsWith('cpu') && v.l.startsWith('cpu')) && [v.wn, v.ln].every(n => typeof n === 'string' && n.length <= 16) && ['bb', 'int', 'sn'].includes(v.r) && Number.isFinite(v.at) && (v.b === undefined || (v.r === 'sn' && Array.isArray(v.b) && v.b.length === 2 && v.b.every(n => Number.isInteger(n) && n >= 0 && n < 156)));
+const tidy = v => ({ w: v.w, wn: v.wn, l: v.l, ln: v.ln, r: v.r, at: Math.min(v.at, Date.now()), ...(v.b ? { b: v.b } : {}) });
 if (DB) {
   const { Pool } = require('pg'); pool = new Pool({ connectionString: DB, max: 3, connectionTimeoutMillis: 8000, ssl: /localhost|127\.0\.0\.1|sslmode=disable/.test(DB) || /@[\w-]+(:\d+)?\//.test(DB) ? false : { rejectUnauthorized: false } }); pool.on('error', e => console.error('database:', e.message));
   // never fall back to memory: keep trying until the database answers
