@@ -13,7 +13,7 @@ let folk = new Map(); try { folk = new Map((JSON.parse(get('folk') || '[]')).map
 const storeFolk = () => put('folk', JSON.stringify([...folk.values()].sort((a, b) => b[2] - a[2]).slice(0, 300))), meet = x => { if (Array.isArray(x) && typeof x[1] === 'string' && Number.isFinite(x[2]) && !((folk.get(x[0]) || [])[2] >= x[2])) folk.set(x[0], x); };
 window.HARE_FOLK = () => [...folk.values()].filter(x => !/^test (one|two)$/i.test(x[1]) && Date.now() - x[2] < 45 * 864e5);
 let version = '', stale = false;   // when a new version goes live, phones sitting on the main page fetch it by themselves
-setInterval(() => { const a = document.activeElement; if (stale && document.getElementById('game').hidden && !document.querySelector('dialog[open]') && !(a && a.tagName === 'INPUT') && !me.presence.inv && !me.presence.want) location.reload(); }, 3000);
+setInterval(() => { const a = document.activeElement; if (stale && document.getElementById('game').hidden && !(window.BigWheels && BigWheels.driving) && !document.querySelector('dialog[open]') && !(a && a.tagName === 'INPUT') && !me.presence.inv && !me.presence.want) location.reload(); }, 3000);
 const store = () => put('league', JSON.stringify({ rows: [...rows], since }));
 
 let ws = null, up = false, first, tries = 0, timer = 0, pong = 0, me = { peer: 'me', by: null, isMe: true, sameTab: true, kind: 'viewer', guest: false, presence: {}, updatedAt: Date.now() }, myId = null, admin = false, others = new Map(), hear = [], conn = [], wait = new Map(), seasonCb = null, dirty = false, lastSend = 0, sendT = 0;
